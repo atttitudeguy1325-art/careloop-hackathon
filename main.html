@@ -486,21 +486,7 @@
             </div>
 
             <div class="bg-cream rounded-2xl p-4 border border-secondary/50 flex items-center gap-4">
-              <svg class="w-20 h-20 text-darkgreen shrink-0" viewBox="0 0 100 100" fill="currentColor">
-                <rect x="10" y="10" width="25" height="25" rx="3" fill="none" stroke="currentColor" stroke-width="6"/>
-                <rect x="17" y="17" width="11" height="11"/>
-                <rect x="65" y="10" width="25" height="25" rx="3" fill="none" stroke="currentColor" stroke-width="6"/>
-                <rect x="72" y="17" width="11" height="11"/>
-                <rect x="10" y="65" width="25" height="25" rx="3" fill="none" stroke="currentColor" stroke-width="6"/>
-                <rect x="17" y="72" width="11" height="11"/>
-                <rect x="45" y="12" width="10" height="10"/>
-                <rect x="45" y="30" width="10" height="22"/>
-                <rect x="12" y="45" width="22" height="10"/>
-                <rect x="65" y="45" width="12" height="10"/>
-                <rect x="82" y="45" width="8" height="25"/>
-                <rect x="45" y="65" width="25" height="10"/>
-                <rect x="55" y="80" width="35" height="10"/>
-              </svg>
+              <div id="qrCodePreviewMount" class="shrink-0 rounded-xl bg-white p-3"></div>
               <div class="space-y-1">
                 <span class="text-xs font-extrabold text-primary uppercase">30-Min Read-Only Token</span>
                 <p class="text-xs text-darkgreen/85">Shares blood group, allergies &amp; active strips without permanent access.</p>
@@ -865,22 +851,8 @@
       <h3 id="qrModalPatientName" class="text-xl font-extrabold text-darkgreen">Lakshmi Devi (68 • O+ve)</h3>
       <p id="qrModalAllergies" class="text-xs font-bold text-emergency">Allergies: Penicillin, Ibuprofen</p>
 
-      <div class="bg-cream p-5 rounded-2xl border-2 border-primary inline-block mx-auto">
-        <svg class="w-44 h-44 text-darkgreen" viewBox="0 0 100 100" fill="currentColor">
-          <rect x="10" y="10" width="25" height="25" rx="3" fill="none" stroke="currentColor" stroke-width="6"/>
-          <rect x="17" y="17" width="11" height="11"/>
-          <rect x="65" y="10" width="25" height="25" rx="3" fill="none" stroke="currentColor" stroke-width="6"/>
-          <rect x="72" y="17" width="11" height="11"/>
-          <rect x="10" y="65" width="25" height="25" rx="3" fill="none" stroke="currentColor" stroke-width="6"/>
-          <rect x="17" y="72" width="11" height="11"/>
-          <rect x="45" y="12" width="10" height="10"/>
-          <rect x="45" y="30" width="10" height="22"/>
-          <rect x="12" y="45" width="22" height="10"/>
-          <rect x="65" y="45" width="12" height="10"/>
-          <rect x="82" y="45" width="8" height="25"/>
-          <rect x="45" y="65" width="25" height="10"/>
-          <rect x="55" y="80" width="35" height="10"/>
-        </svg>
+      <div class="inline-block mx-auto rounded-xl bg-white p-3">
+        <div id="qrCodeFullscreenMount"></div>
       </div>
 
       <p class="text-sm font-bold text-darkgreen">
@@ -1096,10 +1068,21 @@
     let modalDuplicateMedId = null;
     let activeTeluguAudio = null;
     let elderCameraStream = null;
+    let erQrPayloadHandler = null;
+
+    function notifyErQrPayload(patient = patientsDB[activePatientKey] || null) {
+      if (typeof erQrPayloadHandler === "function") {
+        erQrPayloadHandler(patient);
+      }
+    }
 
     window.CareLoop = {
       getPatients: () => patientsDB,
       getActivePatient: () => patientsDB[activePatientKey] || null,
+      setErQrPayloadHandler: (handler) => {
+        erQrPayloadHandler = handler;
+        notifyErQrPayload();
+      },
       selectPatient: (key) => selectParent(key),
       setPersistenceHandler: (handler) => {
         persistPatientHandler = handler;
@@ -1207,7 +1190,10 @@
     function renderWorkspace() {
       renderPatientNavigation();
       const patient = patientsDB[activePatientKey];
-      if (!patient) return;
+      if (!patient) {
+        notifyErQrPayload(null);
+        return;
+      }
       const meds = patient.medications;
 
       const selectEl = document.getElementById("patientSelect");
@@ -1315,6 +1301,7 @@
           })
           .join("");
       }
+      notifyErQrPayload(patient);
     }
 
     function setCategoryFilter(cat) {

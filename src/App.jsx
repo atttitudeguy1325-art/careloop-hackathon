@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import legacyHtml from "../main.html?raw";
 import ErQrScannerModal from "./components/ErQrScannerModal";
+import { QRCodeSVG } from "qrcode.react";
 import { isSupabaseConfigured, supabase } from "./supabase";
 
 function getErrorMessage(error) {
@@ -9,6 +11,27 @@ function getErrorMessage(error) {
 
 function usernameAuthEmail(username) {
   return `${username.trim().toLowerCase()}@login.careloop.invalid`;
+}
+
+function buildErQrPayload(patient) {
+  if (!patient) return "";
+  const safeField = (value) => String(value ?? "Not recorded").replace(/[|\r\n]/g, " ").trim() || "Not recorded";
+  const medications = Array.isArray(patient.medications)
+    ? patient.medications.map((medication) => `${safeField(medication.name)} (${safeField(medication.status)})`).join("; ")
+    : "";
+  const allergies = Array.isArray(patient.allergies) ? patient.allergies.join(", ") : patient.allergies;
+  const guideName = patient.guideName || patient.guideContact?.name || "Not recorded";
+  const guidePhone = patient.guidePhone || patient.guideContact?.phone || "Not recorded";
+
+  return [
+    "CARELOOP ER PASS",
+    `Patient: ${safeField(patient.name || patient.shortName || patient.fullName || patient.username)}`,
+    `Blood: ${safeField(patient.bloodGroup)}`,
+    `Allergies: ${safeField(allergies || "None recorded")}`,
+    `Vitals: ${safeField(patient.vitals || patient.conditions)}`,
+    `Meds: ${safeField(medications || "None recorded")}`,
+    `Guide: ${safeField(guideName)} ${safeField(guidePhone)}`
+  ].join(" | ");
 }
 
 function LoginPage({ authError, hasAuthSession, onSignIn, onSignUp, onSignOut }) {
@@ -283,6 +306,8 @@ export default function App() {
   const [loadingWorkspace, setLoadingWorkspace] = useState(false);
   const [showAddPatient, setShowAddPatient] = useState(false);
   const [showErQrScanner, setShowErQrScanner] = useState(false);
+  const [erQrPayload, setErQrPayload] = useState("");
+  const [qrCodeMounts, setQrCodeMounts] = useState({ preview: null, fullscreen: null });
   const [patientCount, setPatientCount] = useState(0);
 
   authSessionRef.current = authSession;
@@ -293,6 +318,10 @@ export default function App() {
 
     source.body.querySelectorAll("script").forEach((script) => script.remove());
     workspaceRef.current.innerHTML = source.body.innerHTML;
+    setQrCodeMounts({
+      preview: workspaceRef.current.querySelector("#qrCodePreviewMount"),
+      fullscreen: workspaceRef.current.querySelector("#qrCodeFullscreenMount")
+    });
     const openErQrScanner = () => setShowErQrScanner(true);
     const scannerButtons = workspaceRef.current.querySelectorAll("[data-open-er-qr-scanner]");
     scannerButtons.forEach((button) => button.addEventListener("click", openErQrScanner));
@@ -335,8 +364,10 @@ export default function App() {
         throw result.error;
       }
     });
+    window.CareLoop?.setErQrPayloadHandler?.((patient) => setErQrPayload(buildErQrPayload(patient)));
 
     return () => {
+      window.CareLoop?.setErQrPayloadHandler?.(null);
       scannerButtons.forEach((button) => button.removeEventListener("click", openErQrScanner));
       workspaceRef.current?.replaceChildren();
     };
@@ -529,27 +560,6 @@ export default function App() {
     setSession(null);
   }
 
-  function getActivePatientQrPayload() {
-    const patient = window.CareLoop?.getActivePatient?.();
-    if (!patient) return "";
-    const safeField = (value) => String(value || "Not recorded").replace(/[|\r\n]/g, " ").trim();
-    const medications = Array.isArray(patient.medications)
-      ? patient.medications.map((medication) => medication.name).filter(Boolean).join(", ")
-      : "";
-    const guidePhone = patient.guidePhone || patient.guideContact?.phone || "Not recorded";
-
-    return [
-      "CARELOOP ER PASS",
-      `Patient: ${safeField(patient.fullName || patient.shortName || patient.username)}`,
-      `Blood: ${safeField(patient.bloodGroup)}`,
-      `Allergies: ${safeField(Array.isArray(patient.allergies) ? patient.allergies.join(", ") : patient.allergies)}`,
-      `Vitals: ${safeField(patient.vitals)}`,
-      `Meds: ${safeField(medications || "None recorded")}`,
-      `Guide: ${safeField(guidePhone)}`,
-      "Token: TEST-DECODE-ONLY"
-    ].join(" | ");
-  }
-
   async function handlePatientAdded(patient, invitePassword) {
     await window.CareLoop.addPatient(patient, invitePassword);
     setPatientCount(Object.keys(window.CareLoop.getPatients()).length);
@@ -610,6 +620,15 @@ export default function App() {
         className={`legacy-workspace ${!session ? "logged-out" : session.role === "patient" ? "patient-session" : "guide-session"}`}
       />
 
+      {erQrPayload && qrCodeMounts.preview && createPortal(
+        <QRCodeSVG value={erQrPayload} size={80} fgColor="#26352C" level="M" title="Active patient ER pass QR code" />,
+        qrCodeMounts.preview
+      )}
+      {erQrPayload && qrCodeMounts.fullscreen && createPortal(
+        <QRCodeSVG value={erQrPayload} size={224} fgColor="#26352C" level="M" title="Active patient ER doctor scan pass QR code" />,
+        qrCodeMounts.fullscreen
+      )}
+
       {showAddPatient && session?.role === "guide" && (
         <AddPatientDialog
           onClose={() => setShowAddPatient(false)}
@@ -619,7 +638,7 @@ export default function App() {
       {showErQrScanner && session && (
         <ErQrScannerModal
           onClose={() => setShowErQrScanner(false)}
-          demoPayload={getActivePatientQrPayload()}
+          demoPayload={erQrPayload}
         />
       )}
     </div>
