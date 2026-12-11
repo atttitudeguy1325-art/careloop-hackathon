@@ -357,6 +357,21 @@
             <div id="medicationListContainer" class="grid grid-cols-1 md:grid-cols-2 gap-4">
               <!-- Populated by JavaScript -->
             </div>
+            <nav id="medicationPagination" class="hidden mt-4 items-center justify-between gap-3" aria-label="Medication pages">
+              <button
+                id="medicationPreviousPage"
+                type="button"
+                onclick="changeMedicationPage(-1)"
+                class="min-h-[40px] rounded-xl border border-secondary/70 bg-cream px-4 py-2 text-sm font-bold text-darkgreen disabled:cursor-not-allowed disabled:opacity-40"
+              >Previous 3</button>
+              <span id="medicationPageStatus" class="text-xs font-bold text-darkgreen/75" role="status"></span>
+              <button
+                id="medicationNextPage"
+                type="button"
+                onclick="changeMedicationPage(1)"
+                class="min-h-[40px] rounded-xl bg-primary px-4 py-2 text-sm font-bold text-pure disabled:cursor-not-allowed disabled:opacity-40"
+              >Next 3</button>
+            </nav>
           </div>
 
           <!-- ==================== AI TABLET CATEGORIZER & DUPLICATE SALT GUARD ==================== -->
@@ -392,6 +407,16 @@
                   placeholder="e.g., Telmikind 40 1-0-0, Pan-D 1-0-0 before food, Dolo 650 1-0-1"
                   class="w-full bg-cream border-2 border-secondary/70 focus:border-primary rounded-2xl p-3.5 text-sm font-bold text-darkgreen"
                 >Telmikind 40 1-0-0, Pan-D 1-0-0 before food, Shelcal 500 0-1-0</textarea>
+
+                <div class="rounded-2xl border border-secondary/60 bg-cream p-3 space-y-2">
+                  <label class="flex items-center justify-center gap-2 rounded-xl bg-sage px-4 py-3 text-sm font-extrabold text-darkgreen cursor-pointer hover:bg-secondary/40">
+                    <span>Upload or photograph a doctor's prescription</span>
+                    <input id="aiPrescriptionPhotoInput" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onchange="scanAiPrescriptionPhoto(event)" class="hidden" />
+                  </label>
+                  <img id="aiPrescriptionPhotoPreview" alt="Uploaded prescription preview" class="hidden max-h-40 w-full rounded-xl bg-pure object-contain" />
+                  <p id="aiPrescriptionPhotoStatus" class="hidden text-xs font-bold text-darkgreen" role="status"></p>
+                  <p class="text-[11px] leading-relaxed text-darkgreen/65">The photo is read into the prescription box, then analyzed. Check all recognized medicine names and directions before adding them.</p>
+                </div>
 
                 <!-- One-Tap Live Demo Presets -->
                 <div class="space-y-1.5">
@@ -748,37 +773,37 @@
       <div class="flex items-center justify-between">
         <div>
           <h3 class="text-xl font-extrabold text-darkgreen">Add Tablet Strip</h3>
-          <p class="text-xs font-bold text-primary">AI auto-categorizes &amp; blocks duplicate salts</p>
+          <p class="text-xs font-bold text-primary">Scan a strip or prescription, then review before saving</p>
         </div>
         <button onclick="closeAddStripModal()" class="text-darkgreen font-extrabold text-lg px-2.5 py-1 rounded-xl hover:bg-sage">✕</button>
       </div>
 
-      <!-- Quick Sample Chips for Fast Live Demo -->
-      <div class="space-y-1">
-        <span class="text-[11px] font-extrabold uppercase text-darkgreen/75 block">Quick Test Tap:</span>
-        <div class="flex flex-wrap gap-1.5">
-          <button
-            type="button"
-            onclick="fillAddStripSample('Telmikind 40')"
-            class="bg-cream hover:bg-sage text-emergency border border-emergency/50 font-bold text-xs px-2.5 py-1.5 rounded-xl transition"
-          >
-            Telmikind 40 (Duplicate Trap)
-          </button>
-          <button
-            type="button"
-            onclick="fillAddStripSample('Pan-D')"
-            class="bg-cream hover:bg-sage text-darkgreen border border-secondary/70 font-bold text-xs px-2.5 py-1.5 rounded-xl transition"
-          >
-            Pan-D (Gastro)
-          </button>
-          <button
-            type="button"
-            onclick="fillAddStripSample('Dolo 650')"
-            class="bg-cream hover:bg-sage text-darkgreen border border-secondary/70 font-bold text-xs px-2.5 py-1.5 rounded-xl transition"
-          >
-            Dolo 650 (Fever)
+      <div class="rounded-2xl border border-secondary/60 bg-cream p-3 space-y-2">
+        <label class="block text-xs font-extrabold text-darkgreen">
+          What is in this photo?
+          <select id="addStripPhotoKind" class="mt-1 w-full rounded-lg border border-secondary/70 bg-pure px-3 py-2 text-sm font-bold">
+            <option value="medicine">Medicine strip/package — show this photo in Elder View</option>
+            <option value="prescription">Doctor's prescription — scan text only</option>
+          </select>
+        </label>
+        <label class="flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-extrabold text-pure cursor-pointer hover:bg-hovergreen">
+          <span>Take or upload strip / prescription photo</span>
+          <input id="addStripPhotoInput" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onchange="scanAddStripPhoto(event)" class="hidden" />
+        </label>
+        <img id="addStripPhotoPreview" alt="Selected medicine or prescription photo" class="hidden max-h-40 w-full rounded-xl object-contain bg-pure" />
+        <p id="addStripScanStatus" class="hidden text-xs font-bold text-darkgreen" role="status"></p>
+        <details id="addStripRecognizedDetails" class="hidden text-xs text-darkgreen">
+          <summary class="cursor-pointer font-extrabold">Review text read from the photo</summary>
+          <pre id="addStripRecognizedText" class="mt-2 whitespace-pre-wrap rounded-xl bg-pure p-3 font-sans"></pre>
+        </details>
+        <div id="addStripScanResults" class="hidden space-y-2">
+          <p id="addStripScanResultsHeading" class="text-xs font-extrabold text-darkgreen"></p>
+          <div id="addStripScanEntries" class="max-h-60 space-y-2 overflow-y-auto"></div>
+          <button type="button" onclick="saveScannedMedicines()" class="w-full rounded-xl bg-primary px-4 py-3 text-sm font-extrabold text-pure hover:bg-hovergreen">
+            Add selected medicines &amp; sync
           </button>
         </div>
+        <p class="text-[11px] leading-relaxed text-darkgreen/70">Verify medicine names and directions against the prescription before saving.</p>
       </div>
 
       <div class="space-y-3">
@@ -814,29 +839,75 @@
           <p id="modalAiWarningText" class="hidden text-xs font-extrabold text-emergency pt-1"></p>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <div>
-            <label class="block text-xs font-extrabold uppercase text-darkgreen mb-1">AI Category</label>
-            <input id="newMedCategory" type="text" placeholder="Auto-filled by AI" class="w-full bg-cream border border-secondary/70 rounded-xl px-3.5 py-2.5 text-sm font-bold text-primary" />
-          </div>
-          <div>
-            <label class="block text-xs font-extrabold uppercase text-darkgreen mb-1">Time Slot</label>
-            <select id="newMedTime" class="w-full bg-cream border border-secondary/70 rounded-xl px-3.5 py-2.5 text-sm font-bold text-darkgreen">
-              <option value="08:00 AM • Morning">08:00 AM • Morning</option>
-              <option value="01:30 PM • Afternoon">01:30 PM • Afternoon</option>
-              <option value="09:00 PM • Night">09:00 PM • Night</option>
-            </select>
-          </div>
-        </div>
+        <details id="addStripAdditionalDetails" class="rounded-xl border border-secondary/60 bg-cream px-3 py-2">
+          <summary class="cursor-pointer text-sm font-extrabold text-darkgreen">More medicine details</summary>
+          <div class="mt-3 space-y-4">
+            <!-- Quick Sample Chips for Fast Live Demo -->
+            <div class="space-y-1">
+              <span class="text-[11px] font-extrabold uppercase text-darkgreen/75 block">Quick Test Tap:</span>
+              <div class="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onclick="fillAddStripSample('Telmikind 40')"
+                  class="bg-pure hover:bg-sage text-emergency border border-emergency/50 font-bold text-xs px-2.5 py-1.5 rounded-xl transition"
+                >
+                  Telmikind 40 (Duplicate Trap)
+                </button>
+                <button
+                  type="button"
+                  onclick="fillAddStripSample('Pan-D')"
+                  class="bg-pure hover:bg-sage text-darkgreen border border-secondary/70 font-bold text-xs px-2.5 py-1.5 rounded-xl transition"
+                >
+                  Pan-D (Gastro)
+                </button>
+                <button
+                  type="button"
+                  onclick="fillAddStripSample('Dolo 650')"
+                  class="bg-pure hover:bg-sage text-darkgreen border border-secondary/70 font-bold text-xs px-2.5 py-1.5 rounded-xl transition"
+                >
+                  Dolo 650 (Fever)
+                </button>
+              </div>
+            </div>
 
-        <div>
-          <label class="block text-xs font-extrabold uppercase text-darkgreen mb-1">English Dosage Instruction</label>
-          <input id="newMedEnglish" type="text" placeholder="Auto-filled by AI" class="w-full bg-cream border border-secondary/70 rounded-xl px-3.5 py-2.5 text-sm font-bold text-darkgreen" />
-        </div>
-        <div>
-          <label class="block text-xs font-extrabold uppercase text-darkgreen mb-1">Telugu Instruction (Auto-Translated)</label>
-          <input id="newMedTelugu" type="text" placeholder="Auto-filled by AI" class="w-full bg-cream border border-secondary/70 rounded-xl px-3.5 py-2.5 text-sm font-bold text-darkgreen" />
-        </div>
+            <div class="space-y-1.5">
+              <label for="newMedPhotoFile" class="block text-xs font-extrabold uppercase text-darkgreen">Optional strip/package photo for Elder View</label>
+              <input id="newMedPhotoFile" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onchange="handleNewMedicinePhoto(event)" class="block w-full text-xs text-darkgreen file:mr-3 file:rounded-lg file:border-0 file:bg-sage file:px-3 file:py-2 file:font-bold" />
+              <img id="newMedPhotoPreview" alt="Preview of the medicine strip/package photo" class="hidden max-h-32 w-full rounded-xl bg-cream object-contain" />
+              <p class="text-[11px] leading-relaxed text-darkgreen/65">Use the actual medicine strip/package, not the prescription.</p>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label class="block text-xs font-extrabold uppercase text-darkgreen mb-1">AI Category</label>
+                <input id="newMedCategory" type="text" placeholder="Auto-filled by AI" class="w-full bg-pure border border-secondary/70 rounded-xl px-3.5 py-2.5 text-sm font-bold text-primary" />
+              </div>
+              <div>
+                <label class="block text-xs font-extrabold uppercase text-darkgreen mb-1">Time Slot</label>
+                <select id="newMedTime" class="w-full bg-pure border border-secondary/70 rounded-xl px-3.5 py-2.5 text-sm font-bold text-darkgreen">
+                  <option value="08:00 AM • Morning">08:00 AM • Morning</option>
+                  <option value="01:30 PM • Afternoon">01:30 PM • Afternoon</option>
+                  <option value="09:00 PM • Night">09:00 PM • Night</option>
+                  <option value="Not specified">Not specified — confirm from prescription</option>
+                </select>
+              </div>
+              <div class="sm:col-span-2">
+                <label class="block text-xs font-extrabold uppercase text-darkgreen mb-1">Tablets remaining</label>
+                <input id="newMedQuantity" type="number" min="0" max="500" step="1" value="10" class="w-full bg-pure border border-secondary/70 rounded-xl px-3.5 py-2.5 text-sm font-bold text-darkgreen" />
+                <p class="mt-1 text-[11px] text-darkgreen/65">Check the actual count.</p>
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-extrabold uppercase text-darkgreen mb-1">English Dosage Instruction</label>
+              <input id="newMedEnglish" type="text" placeholder="Auto-filled by AI" class="w-full bg-pure border border-secondary/70 rounded-xl px-3.5 py-2.5 text-sm font-bold text-darkgreen" />
+            </div>
+            <div>
+              <label class="block text-xs font-extrabold uppercase text-darkgreen mb-1">Telugu Instruction</label>
+              <input id="newMedTelugu" type="text" placeholder="Auto-filled by AI" class="w-full bg-pure border border-secondary/70 rounded-xl px-3.5 py-2.5 text-sm font-bold text-darkgreen" />
+            </div>
+          </div>
+        </details>
       </div>
 
       <div id="modalActionButtons" class="space-y-2 pt-1">
@@ -1094,11 +1165,71 @@
         .trim();
     }
 
+    function normalizeMedicineName(value) {
+      return normalizeGenericSalt(value)
+        .replace(/\b(?:tablet|tablets|tab|tabs|capsule|capsules|cap|caps)\b/g, " ")
+        .replace(/\s+\d+(?:\.\d+)?$/, "")
+        .replace(/\s+/g, " ")
+        .trim();
+    }
+
+    function isDuplicateMedication(candidate, existing) {
+      const candidateIngredient = normalizeGenericSalt(candidate.activeIngredient || candidate.genericSalt);
+      const existingIngredient = normalizeGenericSalt(existing.activeIngredient || existing.genericSalt);
+      const sameIngredient = candidateIngredient && existingIngredient &&
+        candidateIngredient === existingIngredient;
+      const candidateName = normalizeMedicineName(candidate.name);
+      const existingName = normalizeMedicineName(existing.name);
+      return sameIngredient || Boolean(candidateName && existingName && candidateName === existingName);
+    }
+
+    function getTimeSlotPeriod(slot) {
+      if (slot.includes("Morning")) return "Morning";
+      if (slot.includes("Afternoon")) return "Afternoon";
+      if (slot.includes("Night")) return "Night";
+      return "";
+    }
+
+    function mergePrescriptionInstructions(existing, incoming) {
+      const existingSlot = getTimeSlotPeriod(existing.timeSlot || "");
+      const incomingSlot = getTimeSlotPeriod(incoming.timeSlot || "");
+      const multipleSlot = "Multiple times • See instructions";
+      const existingNote = existing.englishNote || "Directions not specified.";
+      const incomingNote = incoming.englishNote || "Directions not specified.";
+      const sameNote = normalizeGenericSalt(existingNote) === normalizeGenericSalt(incomingNote);
+      const existingMulti = existing.timeSlot === multipleSlot;
+      const incomingMulti = incoming.timeSlot === multipleSlot;
+
+      if (existingMulti || incomingMulti ||
+        (existingSlot && incomingSlot && existingSlot !== incomingSlot)) {
+        existing.timeSlot = multipleSlot;
+        const leftNote = existingMulti || !existingSlot ? existingNote : `${existingSlot}: ${existingNote}`;
+        const rightNote = incomingMulti || !incomingSlot ? incomingNote : `${incomingSlot}: ${incomingNote}`;
+        if (!(existingMulti && incomingMulti && sameNote)) {
+          existing.englishNote = `${leftNote}; ${rightNote}`;
+        }
+        if (existing.teluguNote !== incoming.teluguNote) {
+          existing.teluguNote = `${existing.teluguNote} • ${incoming.teluguNote}`;
+        }
+      } else if (existingSlot === incomingSlot && !sameNote) {
+        existing.timeSlot = "Not specified";
+        existing.englishNote =
+          `Conflicting prescription directions; confirm before use. Original readings: ${existingNote} / ${incomingNote}`;
+      } else if (!existingSlot || !incomingSlot) {
+        existing.timeSlot = "Not specified";
+        if (!sameNote) {
+          existing.englishNote =
+            `Schedule needs confirmation. Original readings: ${existingNote} / ${incomingNote}`;
+        }
+      }
+    }
+
     let activePatientKey = "amma";
     let activeCategoryFilter = "ALL";
+    let medicationPage = 0;
+    const medicationsPerPage = 3;
     let focusMedIndex = 0;
     let modalDetectedSalt = "";
-    let modalDuplicateMedId = null;
     let activeTeluguAudio = null;
     let elderCameraStream = null;
 
@@ -1143,6 +1274,7 @@
       if (!patientsDB[key]) return;
       activePatientKey = key;
       activeCategoryFilter = "ALL";
+      medicationPage = 0;
       focusMedIndex = 0;
       const selectEl = document.getElementById("patientSelect");
       if (selectEl) selectEl.value = key;
@@ -1278,8 +1410,12 @@
         const filtered = activeCategoryFilter === "ALL"
           ? meds
           : meds.filter((m) => (m.category || "General Care") === activeCategoryFilter);
+        const pageCount = Math.max(1, Math.ceil(filtered.length / medicationsPerPage));
+        medicationPage = Math.min(medicationPage, pageCount - 1);
+        const pageStart = medicationPage * medicationsPerPage;
+        const visibleMedicines = filtered.slice(pageStart, pageStart + medicationsPerPage);
 
-        listContainer.innerHTML = filtered
+        listContainer.innerHTML = visibleMedicines
           .map((med) => {
             const realIndex = meds.findIndex((item) => item.id === med.id);
             const isTaken = med.status === "TAKEN";
@@ -1318,12 +1454,34 @@
               </div>`;
           })
           .join("");
+
+        const pagination = document.getElementById("medicationPagination");
+        const previousButton = document.getElementById("medicationPreviousPage");
+        const nextButton = document.getElementById("medicationNextPage");
+        const pageStatus = document.getElementById("medicationPageStatus");
+        pagination.classList.toggle("hidden", filtered.length <= medicationsPerPage);
+        pagination.classList.toggle("flex", filtered.length > medicationsPerPage);
+        previousButton.disabled = medicationPage === 0;
+        nextButton.disabled = medicationPage >= pageCount - 1;
+        pageStatus.textContent = filtered.length
+          ? `Showing ${pageStart + 1}-${Math.min(pageStart + medicationsPerPage, filtered.length)} of ${filtered.length}`
+          : "No medicines in this category";
       }
     }
 
     function setCategoryFilter(cat) {
       activeCategoryFilter = cat;
+      medicationPage = 0;
       renderWorkspace();
+    }
+
+    function changeMedicationPage(direction) {
+      medicationPage = Math.max(0, medicationPage + direction);
+      renderWorkspace();
+      document.getElementById("medicationListContainer")?.scrollIntoView({
+        behavior: "smooth",
+        block: "start"
+      });
     }
 
     async function markMedicineTakenFromWorkspace(medId) {
@@ -1370,7 +1528,9 @@
       return map[cat] || "సాధారణ మందు";
     }
 
-    function getTeluguTimeSlotLabel(slot) {
+    function getTeluguTimeSlotLabel(slot = "") {
+      if (slot === "Not specified") return "సమయం నిర్ధారించాలి • Confirm time";
+      if (slot === "Multiple times • See instructions") return "అనేక సమయాలు • Multiple times";
       if (slot.includes("Morning")) return "8:00 AM • ఉదయం";
       if (slot.includes("Afternoon")) return "1:30 PM • మధ్యాహ్నం";
       if (slot.includes("Night")) return "9:00 PM • రాత్రి";
@@ -1409,31 +1569,58 @@
       };
       image.onerror = () => {
         if (requestId !== medicalImageRequestId) return;
+        if (imageData.uploaded) {
+          const currentMedicine = patientsDB[activePatientKey]?.medications[focusMedIndex];
+          if (currentMedicine) {
+            console.warn("Uploaded medicine photo could not be displayed; trying the verified image fallback.");
+            loadMedicalTopicImage({ ...currentMedicine, imageDataUrl: "" });
+            return;
+          }
+        }
         showMedicalImagePlaceholder("This image could not be loaded. Please try again later.");
       };
-      image.alt = `${imageData.title} — educational medical image`;
+      image.alt = `${imageData.title} — medicine reference photo`;
       image.src = imageData.imageUrl;
-      document.getElementById("focusMedicalImageCredit").textContent =
-        `Image: ${imageData.attribution} • `;
-      sourceLink.href = imageData.sourceUrl;
-      sourceLink.textContent = "Wikimedia Commons";
-      licenseLink.href = imageData.licenseUrl;
-      licenseLink.textContent = ` • ${imageData.license}`;
+      const credit = document.getElementById("focusMedicalImageCredit");
+      if (imageData.uploaded) {
+        credit.textContent = "Caregiver-uploaded medicine photo • ";
+        sourceLink.classList.add("hidden");
+        licenseLink.classList.add("hidden");
+      } else {
+        credit.textContent = `Image: ${imageData.attribution} (via Openverse) • `;
+        sourceLink.href = imageData.sourceUrl;
+        sourceLink.textContent = "Original source";
+        sourceLink.classList.remove("hidden");
+        licenseLink.href = imageData.licenseUrl;
+        licenseLink.textContent = ` • ${imageData.license}`;
+        licenseLink.classList.remove("hidden");
+      }
 
       if (image.complete && image.naturalWidth > 0) image.onload();
     }
 
     async function loadMedicalTopicImage(medicine) {
-      const topic = [medicine.category, medicine.genericSalt, medicine.name]
-        .filter(Boolean)
-        .join(" ");
+      const topic = [medicine.genericSalt, medicine.name].filter(Boolean).join(" ");
       const cacheKey = topic.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
       const requestId = ++medicalImageRequestId;
+      if (
+        typeof medicine.imageDataUrl === "string" &&
+        medicine.imageDataUrl.length <= 450_000 &&
+        /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(medicine.imageDataUrl)
+      ) {
+        displayMedicalImage({
+          uploaded: true,
+          title: medicine.name || "Medicine",
+          imageUrl: medicine.imageDataUrl
+        }, requestId);
+        return;
+      }
+
       const cachedImage = medicalImageCache.get(cacheKey);
 
       if (cachedImage) {
         if (cachedImage.image) displayMedicalImage(cachedImage.image, requestId);
-        else showMedicalImagePlaceholder("No verified, relevant educational image was found.");
+        else showMedicalImagePlaceholder("No exact licensed photo of this medicine was found. Ask your guide to upload its strip/package photo.");
         return;
       }
 
@@ -1450,7 +1637,11 @@
         const response = await fetch("/api/medical-images/search", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ topic })
+          body: JSON.stringify({
+            name: medicine.name,
+            genericSalt: medicine.genericSalt || ""
+          }),
+          signal: AbortSignal.timeout(45000)
         });
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || "Medical image search failed.");
@@ -1458,7 +1649,7 @@
 
         if (!result.image) {
           medicalImageCache.set(cacheKey, { image: null });
-          showMedicalImagePlaceholder("No verified, relevant educational image was found.");
+          showMedicalImagePlaceholder("No exact licensed photo of this medicine was found. Ask your guide to upload its strip/package photo.");
           return;
         }
 
@@ -1467,13 +1658,13 @@
         const licenseUrl = new URL(result.image.licenseUrl);
         if (
           imageUrl.protocol !== "https:" ||
-          !["upload.wikimedia.org", "thumb.wikimedia.org"].includes(imageUrl.hostname) ||
+          imageUrl.hostname !== "api.openverse.org" ||
           sourceUrl.protocol !== "https:" ||
-          sourceUrl.hostname !== "commons.wikimedia.org" ||
           licenseUrl.protocol !== "https:" ||
+          licenseUrl.hostname !== "creativecommons.org" ||
           !result.image.license
         ) {
-          throw new Error("The image source or license could not be verified.");
+          throw new Error("The Openverse image source or license could not be verified.");
         }
 
         medicalImageCache.set(cacheKey, { image: result.image });
@@ -1864,6 +2055,11 @@
     }
 
     function openAddStripModal() {
+      newMedicinePhotoDataUrl = "";
+      document.getElementById("newMedPhotoFile").value = "";
+      document.getElementById("newMedPhotoPreview").classList.add("hidden");
+      document.getElementById("addStripPhotoKind").value = "medicine";
+      document.getElementById("addStripAdditionalDetails").open = false;
       document.getElementById("addStripModal").classList.remove("hidden");
     }
 
@@ -1883,6 +2079,463 @@
       runModalAiCategorizer();
     }
 
+    let scannedMedicineDrafts = [];
+    let addStripScanRequest = 0;
+    let newMedicinePhotoDataUrl = "";
+
+    async function createMedicinePhotoDataUrl(file) {
+      if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+        throw new Error("Choose a JPEG, PNG, or WebP medicine photo.");
+      }
+      if (file.size > 7 * 1024 * 1024) {
+        throw new Error("Medicine photo must be smaller than 7 MB.");
+      }
+
+      const objectUrl = URL.createObjectURL(file);
+      try {
+        const source = new Image();
+        source.src = objectUrl;
+        await source.decode();
+        const scale = Math.min(1, 640 / Math.max(source.naturalWidth, source.naturalHeight));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(source.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(source.naturalHeight * scale));
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("Could not prepare the medicine photo.");
+        context.fillStyle = "#FFFFFF";
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        context.drawImage(source, 0, 0, canvas.width, canvas.height);
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.68);
+        if (dataUrl.length > 450_000) {
+          throw new Error("Medicine photo is too detailed to save. Choose a smaller or clearer crop.");
+        }
+        return dataUrl;
+      } finally {
+        URL.revokeObjectURL(objectUrl);
+      }
+    }
+
+    async function handleNewMedicinePhoto(event) {
+      const file = event.currentTarget.files?.[0];
+      if (!file) return;
+      try {
+        newMedicinePhotoDataUrl = await createMedicinePhotoDataUrl(file);
+        const preview = document.getElementById("newMedPhotoPreview");
+        preview.src = newMedicinePhotoDataUrl;
+        preview.classList.remove("hidden");
+      } catch (error) {
+        newMedicinePhotoDataUrl = "";
+        setAddStripScanStatus(error.message, true);
+      }
+    }
+
+    async function handleScannedMedicinePhoto(event, index) {
+      const file = event.currentTarget.files?.[0];
+      if (!file) return;
+      try {
+        scannedMedicineDrafts[index].imageDataUrl = await createMedicinePhotoDataUrl(file);
+        const preview = event.currentTarget.closest("[data-scan-row]").querySelector("[data-scan-photo-preview]");
+        preview.src = scannedMedicineDrafts[index].imageDataUrl;
+        preview.classList.remove("hidden");
+      } catch (error) {
+        setAddStripScanStatus(error.message, true);
+      }
+    }
+
+    function setAddStripScanStatus(message, isError = false) {
+      const status = document.getElementById("addStripScanStatus");
+      status.textContent = message;
+      status.className = isError
+        ? "text-xs font-bold text-emergency"
+        : "text-xs font-bold text-darkgreen";
+      status.classList.remove("hidden");
+    }
+
+    async function scanAddStripPhoto(event) {
+      const input = event.currentTarget;
+      const file = input.files?.[0];
+      input.value = "";
+      if (!file) return;
+
+      const requestId = ++addStripScanRequest;
+      scannedMedicineDrafts = [];
+      document.getElementById("addStripScanResults").classList.add("hidden");
+      document.getElementById("addStripScanEntries").replaceChildren();
+      if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+        setAddStripScanStatus("Choose a JPEG, PNG, or WebP photo.", true);
+        return;
+      }
+      if (file.size > 7 * 1024 * 1024) {
+        setAddStripScanStatus("Photo is too large. Choose an image under 7 MB.", true);
+        return;
+      }
+
+      const preview = document.getElementById("addStripPhotoPreview");
+      preview.classList.add("hidden");
+      preview.removeAttribute("src");
+      document.getElementById("addStripRecognizedDetails").classList.add("hidden");
+      document.getElementById("addStripRecognizedText").textContent = "";
+      setAddStripScanStatus("Reading text from the photo...");
+
+      try {
+        const [images, uploadedMedicinePhoto] = await Promise.all([
+          prepareMedicineScanImages(file),
+          document.getElementById("addStripPhotoKind").value === "medicine"
+            ? createMedicinePhotoDataUrl(file)
+            : Promise.resolve("")
+        ]);
+        if (requestId !== addStripScanRequest) return;
+        preview.src = images[0].dataUrl;
+        preview.classList.remove("hidden");
+
+        const response = await fetch("/api/medicine/read-label", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            images: images.map(({ dataUrl, mimeType }) => ({
+              base64Data: dataUrl.split(",")[1],
+              mimeType
+            }))
+          })
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "Could not read this photo.");
+        if (requestId !== addStripScanRequest) return;
+
+        const recognizedDetails = document.getElementById("addStripRecognizedDetails");
+        const recognizedText = document.getElementById("addStripRecognizedText");
+        recognizedText.textContent = result.recognizedText || "No text could be read.";
+        recognizedDetails.classList.remove("hidden");
+
+        if (!Array.isArray(result.medicines) || !result.medicines.length) {
+          setAddStripScanStatus("Could not confidently identify medicine names. You can still enter names manually below, or try a closer, sharper photo.", true);
+          return;
+        }
+
+        renderScannedMedicineDrafts(
+          result.medicines,
+          result.medicines.length === 1 ? uploadedMedicinePhoto : ""
+        );
+        setAddStripScanStatus(`Detected ${result.medicines.length} possible medicine entr${result.medicines.length === 1 ? "y" : "ies"}. Handwriting can be misread: edit each name and verify it against the prescription before adding.`);
+      } catch (error) {
+        if (requestId !== addStripScanRequest) return;
+        console.error("Could not scan Add Strip photo:", error);
+        setAddStripScanStatus(error.message || "Could not read this photo. Try a clearer image.", true);
+      }
+    }
+
+    async function prepareMedicineScanImages(file) {
+      const objectUrl = URL.createObjectURL(file);
+      try {
+        const source = new Image();
+        source.src = objectUrl;
+        await source.decode();
+        const scale = Math.min(1, 1800 / Math.max(source.naturalWidth, source.naturalHeight));
+        const width = Math.max(1, Math.round(source.naturalWidth * scale));
+        const height = Math.max(1, Math.round(source.naturalHeight * scale));
+        const sourceCanvas = document.createElement("canvas");
+        sourceCanvas.width = width;
+        sourceCanvas.height = height;
+        sourceCanvas.getContext("2d").drawImage(source, 0, 0, width, height);
+
+        const encodeRegion = (top, regionHeight) => {
+          const canvas = document.createElement("canvas");
+          canvas.width = width;
+          canvas.height = regionHeight;
+          canvas.getContext("2d").drawImage(
+            sourceCanvas,
+            0, top, width, regionHeight,
+            0, 0, width, regionHeight
+          );
+          return {
+            dataUrl: canvas.toDataURL("image/jpeg", 0.84),
+            mimeType: "image/jpeg"
+          };
+        };
+
+        const images = [encodeRegion(0, height)];
+        if (height > 700) {
+          const cropHeight = Math.min(height, Math.max(700, Math.round(height * 0.48)));
+          const starts = [...new Set([
+            0,
+            Math.round((height - cropHeight) / 2),
+            height - cropHeight
+          ])].filter((top) => top >= 0 && top + cropHeight <= height);
+          starts.forEach((top) => images.push(encodeRegion(top, cropHeight)));
+        }
+        return images;
+      } finally {
+        URL.revokeObjectURL(objectUrl);
+      }
+    }
+
+    function renderScannedMedicineDrafts(medicines, uploadedMedicinePhoto = "") {
+      const patient = patientsDB[activePatientKey];
+      const container = document.getElementById("addStripScanEntries");
+      const seenMedicines = [];
+      scannedMedicineDrafts = medicines
+        .filter((medicine) => medicine && typeof medicine.name === "string" && medicine.name.trim())
+        .map((medicine) => ({
+          name: medicine.name.trim(),
+          activeIngredient: typeof medicine.activeIngredient === "string" ? medicine.activeIngredient.trim() : "",
+          strength: typeof medicine.strength === "string" ? medicine.strength.trim() : "",
+          directions: typeof medicine.directions === "string" ? medicine.directions.trim() : "",
+          englishNote: typeof medicine.englishNote === "string" ? medicine.englishNote.trim() : "",
+          teluguNote: typeof medicine.teluguNote === "string" ? medicine.teluguNote.trim() : "",
+          timeSlot: typeof medicine.timeSlot === "string" ? medicine.timeSlot : "Not specified",
+          directionConfidence: Number.isFinite(medicine.directionConfidence) ? medicine.directionConfidence : 0,
+          confidence: Number.isFinite(medicine.confidence) ? medicine.confidence : 0,
+          ...(uploadedMedicinePhoto ? { imageDataUrl: uploadedMedicinePhoto } : {})
+        }));
+
+      scannedMedicineDrafts.forEach((medicine, index) => {
+        const duplicate = patient.medications.some((existing) => isDuplicateMedication(medicine, existing)) ||
+          seenMedicines.some((existing) => isDuplicateMedication(medicine, existing));
+        seenMedicines.push(medicine);
+
+        const row = document.createElement("section");
+        row.dataset.scanRow = String(index);
+        row.className = "rounded-xl border border-secondary/50 bg-pure p-3 space-y-2";
+
+        const heading = document.createElement("label");
+        heading.className = "flex items-start gap-2 text-sm font-extrabold text-darkgreen";
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.dataset.scanIndex = String(index);
+        checkbox.checked = !duplicate;
+        checkbox.disabled = duplicate;
+        checkbox.className = "mt-1 accent-primary";
+        const name = document.createElement("input");
+        name.type = "text";
+        name.required = true;
+        name.maxLength = 160;
+        name.value = [medicine.name, medicine.strength].filter(Boolean).join(" ");
+        name.dataset.scanName = String(index);
+        name.setAttribute("aria-label", `Review medicine ${index + 1} name and strength`);
+        name.className = "min-w-0 flex-1 rounded-lg border border-secondary/70 bg-cream px-2 py-1 text-sm font-bold";
+        heading.append(checkbox, name);
+        row.append(heading);
+
+        const ingredientLabel = document.createElement("label");
+        ingredientLabel.className = "block text-xs font-bold text-darkgreen/75";
+        ingredientLabel.textContent = "Detected active ingredient (optional; verify)";
+        const ingredient = document.createElement("input");
+        ingredient.type = "text";
+        ingredient.maxLength = 160;
+        ingredient.value = medicine.activeIngredient;
+        ingredient.dataset.scanIngredient = String(index);
+        ingredient.className = "mt-1 w-full rounded-lg border border-secondary/70 bg-cream px-2 py-1 text-xs";
+        ingredientLabel.append(ingredient);
+        row.append(ingredientLabel);
+
+        const directionsLabel = document.createElement("label");
+        directionsLabel.className = "block text-xs font-bold text-darkgreen/75";
+        directionsLabel.textContent = "Original directions as read (verify)";
+        const directions = document.createElement("input");
+        directions.type = "text";
+        directions.maxLength = 500;
+        directions.value = medicine.directions;
+        directions.dataset.scanDirections = String(index);
+        directions.className = "mt-1 w-full rounded-lg border border-secondary/70 bg-cream px-2 py-1 text-xs";
+        directionsLabel.append(directions);
+        row.append(directionsLabel);
+
+        const interpretationLabel = document.createElement("label");
+        interpretationLabel.className = "block text-xs font-bold text-darkgreen/75";
+        interpretationLabel.textContent = "AI interpretation of dose and timing (verify)";
+        const interpretation = document.createElement("input");
+        interpretation.type = "text";
+        interpretation.maxLength = 500;
+        interpretation.value = medicine.englishNote;
+        interpretation.dataset.scanInterpretation = String(index);
+        interpretation.className = "mt-1 w-full rounded-lg border border-secondary/70 bg-cream px-2 py-1 text-xs";
+        interpretationLabel.append(interpretation);
+        row.append(interpretationLabel);
+        const directionConfidence = document.createElement("p");
+        directionConfidence.className = medicine.directionConfidence < 70
+          ? "text-xs font-bold text-emergency"
+          : "text-xs font-bold text-primary";
+        directionConfidence.textContent =
+          `Direction interpretation confidence: ${Math.round(medicine.directionConfidence)}% — verify against the original.`;
+        row.append(directionConfidence);
+
+        const timeLabel = document.createElement("label");
+        timeLabel.className = "block text-xs font-bold text-darkgreen/75";
+        timeLabel.textContent = "Schedule slot (verify)";
+        const timeSlot = document.createElement("select");
+        timeSlot.dataset.scanTimeSlot = String(index);
+        timeSlot.className = "mt-1 w-full rounded-lg border border-secondary/70 bg-cream px-2 py-1 text-xs";
+        [
+          ["08:00 AM • Morning", "08:00 AM • Morning"],
+          ["01:30 PM • Afternoon", "01:30 PM • Afternoon"],
+          ["09:00 PM • Night", "09:00 PM • Night"],
+          ["Multiple times • See instructions", "Multiple times • See instructions"],
+          ["Not specified", "Not specified — confirm"]
+        ].forEach(([value, label]) => {
+          const option = document.createElement("option");
+          option.value = value;
+          option.textContent = label;
+          timeSlot.append(option);
+        });
+        timeSlot.value = [
+          "08:00 AM • Morning",
+          "01:30 PM • Afternoon",
+          "09:00 PM • Night",
+          "Multiple times • See instructions",
+          "Not specified"
+        ].includes(medicine.timeSlot) ? medicine.timeSlot : "Not specified";
+        timeLabel.append(timeSlot);
+        row.append(timeLabel);
+
+        const teluguNote = document.createElement("p");
+        teluguNote.className = "text-xs text-darkgreen/75";
+        teluguNote.textContent = medicine.teluguNote || "సూచనలు నిర్ధారించాలి.";
+        row.append(teluguNote);
+
+        const photoLabel = document.createElement("label");
+        photoLabel.className = "block text-xs font-bold text-darkgreen/75";
+        photoLabel.textContent = "Optional photo of this actual tablet strip/package";
+        const photoInput = document.createElement("input");
+        photoInput.type = "file";
+        photoInput.accept = "image/jpeg,image/png,image/webp";
+        photoInput.capture = "environment";
+        photoInput.className = "mt-1 block w-full text-[11px] text-darkgreen";
+        photoInput.addEventListener("change", (event) => handleScannedMedicinePhoto(event, index));
+        photoLabel.append(photoInput);
+        row.append(photoLabel);
+        const photoPreview = document.createElement("img");
+        photoPreview.alt = `Uploaded ${medicine.name} strip/package photo`;
+        photoPreview.dataset.scanPhotoPreview = "";
+        photoPreview.className = "hidden max-h-24 w-full rounded-lg bg-cream object-contain";
+        if (medicine.imageDataUrl) {
+          photoPreview.src = medicine.imageDataUrl;
+          photoPreview.classList.remove("hidden");
+        }
+        row.append(photoPreview);
+
+        const confidence = document.createElement("p");
+        confidence.className = medicine.confidence < 70
+          ? "text-xs font-bold text-emergency"
+          : "text-xs font-bold text-primary";
+        confidence.textContent = `Name-reading confidence: ${Math.round(medicine.confidence)}% — verify against the photo.`;
+        row.append(confidence);
+
+        const quantityLabel = document.createElement("label");
+        quantityLabel.className = "block text-xs font-extrabold text-darkgreen";
+        quantityLabel.textContent = "Tablets remaining (enter verified count)";
+        const quantity = document.createElement("input");
+        quantity.type = "number";
+        quantity.min = "0";
+        quantity.max = "500";
+        quantity.step = "1";
+        quantity.required = true;
+        quantity.dataset.scanQuantity = String(index);
+        quantity.className = "mt-1 w-full rounded-lg border border-secondary/70 bg-cream px-3 py-2 text-sm";
+        quantityLabel.append(quantity);
+        row.append(quantityLabel);
+
+        if (duplicate) {
+          const warning = document.createElement("p");
+          warning.className = "text-xs font-extrabold text-emergency";
+          warning.textContent = "This medicine matches an existing schedule item or another scan result; it is not selectable.";
+          row.append(warning);
+        }
+
+        container.append(row);
+      });
+
+      document.getElementById("addStripScanResultsHeading").textContent =
+        `${scannedMedicineDrafts.length} medicine entr${scannedMedicineDrafts.length === 1 ? "y" : "ies"} found. Confirm the visible details and select entries to add.`;
+      document.getElementById("addStripScanResults").classList.toggle("hidden", scannedMedicineDrafts.length === 0);
+    }
+
+    async function saveScannedMedicines() {
+      const patient = patientsDB[activePatientKey];
+      const rows = [...document.querySelectorAll("#addStripScanEntries [data-scan-row]")];
+      const selected = rows.filter((row) => row.querySelector('input[type="checkbox"]')?.checked);
+      if (!selected.length) {
+        setAddStripScanStatus("Select at least one non-duplicate medicine to add.", true);
+        return;
+      }
+
+      const entries = [];
+      for (const row of selected) {
+        const index = Number(row.dataset.scanRow);
+        const medicine = scannedMedicineDrafts[index];
+        const reviewedName = row.querySelector("[data-scan-name]").value.trim();
+        const quantityInput = row.querySelector("[data-scan-quantity]");
+        const quantity = Number(quantityInput.value);
+        if (!reviewedName) {
+          setAddStripScanStatus("Confirm or correct each selected medicine name before saving.", true);
+          row.querySelector("[data-scan-name]").focus();
+          return;
+        }
+        if (!quantityInput.value.trim() || !Number.isInteger(quantity) || quantity < 0 || quantity > 500) {
+          setAddStripScanStatus(`Enter a verified tablet count for ${medicine.name}.`, true);
+          quantityInput.focus();
+          return;
+        }
+        entries.push({
+          medicine: {
+            ...medicine,
+            name: reviewedName,
+            activeIngredient: row.querySelector("[data-scan-ingredient]").value.trim(),
+            directions: row.querySelector("[data-scan-directions]").value.trim(),
+            englishNote: row.querySelector("[data-scan-interpretation]").value.trim(),
+            timeSlot: row.querySelector("[data-scan-time-slot]").value
+          },
+          quantity
+        });
+      }
+
+      const usedMedicines = patient.medications.slice();
+      const newMedications = [];
+      for (const { medicine, quantity } of entries) {
+        const name = [medicine.name, medicine.strength].filter(Boolean).join(" ");
+        const genericSalt = medicine.activeIngredient || name;
+        const candidate = { ...medicine, name, genericSalt };
+        if (usedMedicines.some((existing) => isDuplicateMedication(candidate, existing))) {
+          setAddStripScanStatus(`${medicine.name} duplicates an existing or selected medicine and was not added.`, true);
+          return;
+        }
+        const medication = {
+          id: `med_${crypto.randomUUID()}`,
+          name,
+          genericSalt,
+          category: "Needs confirmation",
+          timeSlot: medicine.timeSlot,
+          englishNote: medicine.englishNote || medicine.directions ||
+            "Directions were not clearly visible. Check the original prescription with your care guide.",
+          teluguNote: medicine.teluguNote || "సూచనలు స్పష్టంగా లేవు. అసలు ప్రిస్క్రిప్షన్‌ను చూసి ధృవీకరించండి.",
+          prescriptionDirections: medicine.directions,
+          remainingTablets: quantity,
+          ...(medicine.imageDataUrl ? { imageDataUrl: medicine.imageDataUrl } : {}),
+          status: "PENDING",
+          takenAt: ""
+        };
+        newMedications.push(medication);
+        usedMedicines.push(medication);
+      }
+
+      const previousMedications = patient.medications.map((medicine) => ({ ...medicine }));
+      patient.medications.push(...newMedications);
+      try {
+        await persistPatients();
+      } catch (error) {
+        patient.medications = previousMedications;
+        showPersistenceError(error);
+        setAddStripScanStatus(error.message || "Could not save the scanned medicines.", true);
+        return;
+      }
+
+      scannedMedicineDrafts = [];
+      document.getElementById("addStripScanResults").classList.add("hidden");
+      document.getElementById("addStripScanEntries").replaceChildren();
+      closeAddStripModal();
+      medicationPage = 0;
+      renderWorkspace();
+    }
+
     let addStripCategorizationTimer = null;
     let addStripCategorizationRequest = 0;
 
@@ -1897,7 +2550,32 @@
       return result;
     }
 
-    function runModalAiCategorizer() {
+    function updateAddStripDuplicateWarning(salt) {
+      const patient = patientsDB[activePatientKey];
+      const statusBox = document.getElementById("modalAiStatusBox");
+      const warnEl = document.getElementById("modalAiWarningText");
+      const replaceBtn = document.getElementById("replaceStripModalBtn");
+      const duplicate = patient.medications.find((med) =>
+        isDuplicateMedication(
+          { name: document.getElementById("newMedName")?.value, genericSalt: salt },
+          med
+        )
+      );
+
+      if (duplicate) {
+        statusBox.className = "bg-pure rounded-2xl p-3.5 border-2 border-emergency space-y-1.5";
+        warnEl.textContent = `${patient.shortName} already has a matching medicine scheduled: ${duplicate.name} (${salt}).`;
+        warnEl.classList.remove("hidden");
+        replaceBtn.classList.remove("hidden");
+      } else {
+        statusBox.className = "bg-sage rounded-2xl p-3.5 border border-secondary/60 space-y-1.5";
+        warnEl.classList.add("hidden");
+        replaceBtn.classList.add("hidden");
+      }
+      return duplicate;
+    }
+
+    function runModalAiCategorizer(forceRequest = false) {
       const rawName = (document.getElementById("newMedName")?.value || "").trim();
       const catInput = document.getElementById("newMedCategory");
       const timeSelect = document.getElementById("newMedTime");
@@ -1905,11 +2583,11 @@
       const telInput = document.getElementById("newMedTelugu");
       const badgeEl = document.getElementById("modalAiCategoryBadge");
       const saltEl = document.getElementById("modalAiSaltText");
-      const warnEl = document.getElementById("modalAiWarningText");
-      const statusBox = document.getElementById("modalAiStatusBox");
-      const replaceBtn = document.getElementById("replaceStripModalBtn");
 
       if (!rawName) return;
+      if (forceRequest) {
+        document.getElementById("addStripAdditionalDetails").open = true;
+      }
 
       const lower = rawName.toLowerCase();
       let category = "General Care";
@@ -1952,25 +2630,7 @@
       if (badgeEl) badgeEl.textContent = `Category: ${category}`;
       if (saltEl) saltEl.textContent = `Salt: ${salt}`;
 
-      const patient = patientsDB[activePatientKey];
-      const duplicate = patient.medications.find(
-        (m) => normalizeGenericSalt(m.genericSalt) === normalizeGenericSalt(salt)
-      );
-
-      if (duplicate) {
-        modalDuplicateMedId = duplicate.id;
-        if (statusBox) statusBox.className = "bg-pure rounded-2xl p-3.5 border-2 border-emergency space-y-1.5";
-        if (warnEl) {
-          warnEl.textContent = `Duplicate Salt Blocked: ${patient.shortName} already takes ${duplicate.name} (${salt}).`;
-          warnEl.classList.remove("hidden");
-        }
-        if (replaceBtn) replaceBtn.classList.remove("hidden");
-      } else {
-        modalDuplicateMedId = null;
-        if (statusBox) statusBox.className = "bg-sage rounded-2xl p-3.5 border border-secondary/60 space-y-1.5";
-        if (warnEl) warnEl.classList.add("hidden");
-        if (replaceBtn) replaceBtn.classList.add("hidden");
-      }
+      updateAddStripDuplicateWarning(salt);
 
         clearTimeout(addStripCategorizationTimer);
         const requestId = ++addStripCategorizationRequest;
@@ -1986,24 +2646,7 @@
             if (badgeEl) badgeEl.textContent = `Category: ${result.category || "General Care"}`;
             if (saltEl) saltEl.textContent = `Salt: ${result.genericSalt || rawName}`;
 
-            const patient = patientsDB[activePatientKey];
-            const duplicate = patient.medications.find(
-              (med) => normalizeGenericSalt(med.genericSalt) === normalizeGenericSalt(result.genericSalt)
-            );
-            if (duplicate) {
-              modalDuplicateMedId = duplicate.id;
-              if (statusBox) statusBox.className = "bg-pure rounded-2xl p-3.5 border-2 border-emergency space-y-1.5";
-              if (warnEl) {
-                warnEl.textContent = `Duplicate Salt Blocked: ${patient.shortName} already takes ${duplicate.name} (${result.genericSalt}).`;
-                warnEl.classList.remove("hidden");
-              }
-              if (replaceBtn) replaceBtn.classList.remove("hidden");
-            } else {
-              modalDuplicateMedId = null;
-              if (statusBox) statusBox.className = "bg-sage rounded-2xl p-3.5 border border-secondary/60 space-y-1.5";
-              if (warnEl) warnEl.classList.add("hidden");
-              if (replaceBtn) replaceBtn.classList.add("hidden");
-            }
+            updateAddStripDuplicateWarning(result.genericSalt || rawName);
           } catch (error) {
             console.warn("Gemini add-strip categorization unavailable:", error.message);
           }
@@ -2014,6 +2657,14 @@
       const name = (document.getElementById("newMedName")?.value || "").trim();
       if (!name) return;
 
+      const quantityInput = document.getElementById("newMedQuantity");
+      const quantity = Number(quantityInput.value);
+      if (!quantityInput.value.trim() || !Number.isInteger(quantity) || quantity < 0 || quantity > 500) {
+        setAddStripScanStatus("Enter the verified number of tablets remaining (0–500) before saving.", true);
+        quantityInput.focus();
+        return;
+      }
+
       const patient = patientsDB[activePatientKey];
       const newMed = {
         id: "med_" + Date.now(),
@@ -2023,20 +2674,24 @@
         timeSlot: document.getElementById("newMedTime")?.value || "08:00 AM • Morning",
         englishNote: document.getElementById("newMedEnglish")?.value || "Take 1 tablet after food.",
         teluguNote: document.getElementById("newMedTelugu")?.value || "భోజనం తర్వాత 1 బిళ్ళ వేసుకోండి",
-        remainingTablets: 10,
+        remainingTablets: quantity,
+        ...(newMedicinePhotoDataUrl ? { imageDataUrl: newMedicinePhotoDataUrl } : {}),
         status: "PENDING",
         takenAt: ""
       };
 
       const previousMedications = patient.medications.map((med) => ({ ...med }));
-      if (replaceDuplicate && modalDuplicateMedId) {
-        const idx = patient.medications.findIndex((m) => m.id === modalDuplicateMedId);
-        if (idx !== -1) {
-          patient.medications[idx] = newMed;
-        } else {
-          patient.medications.push(newMed);
-        }
+      const duplicate = patient.medications.find((med) => isDuplicateMedication(newMed, med));
+      if (replaceDuplicate && duplicate) {
+        const idx = patient.medications.findIndex((med) => med.id === duplicate.id);
+        patient.medications[idx] = newMed;
       } else {
+        if (duplicate) {
+          updateAddStripDuplicateWarning(newMed.genericSalt);
+          document.getElementById("modalAiWarningText").textContent =
+            `${duplicate.name} is already scheduled. Use the replace option or remove the duplicate before adding.`;
+          return;
+        }
         patient.medications.push(newMed);
       }
 
@@ -2048,6 +2703,7 @@
         return;
       }
       closeAddStripModal();
+      medicationPage = 0;
       renderWorkspace();
     }
 
@@ -2081,6 +2737,89 @@
     }
 
     let lastSafeAiItems = [];
+    let aiPrescriptionPhotoRequest = 0;
+
+    function setAiPrescriptionPhotoStatus(message, isError = false) {
+      const status = document.getElementById("aiPrescriptionPhotoStatus");
+      status.textContent = message;
+      status.className = isError
+        ? "text-xs font-bold text-emergency"
+        : "text-xs font-bold text-darkgreen";
+      status.classList.remove("hidden");
+    }
+
+    async function scanAiPrescriptionPhoto(event) {
+      const input = event.currentTarget;
+      const file = input.files?.[0];
+      input.value = "";
+      if (!file) return;
+
+      const requestId = ++aiPrescriptionPhotoRequest;
+      if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+        setAiPrescriptionPhotoStatus("Choose a JPEG, PNG, or WebP prescription photo.", true);
+        return;
+      }
+      if (file.size > 7 * 1024 * 1024) {
+        setAiPrescriptionPhotoStatus("Prescription photo must be smaller than 7 MB.", true);
+        return;
+      }
+
+      input.disabled = true;
+      setAiPrescriptionPhotoStatus("Reading prescription and analyzing medicines...");
+      document.getElementById("aiPrescriptionPhotoPreview").classList.add("hidden");
+
+      try {
+        const images = await prepareMedicineScanImages(file);
+        if (requestId !== aiPrescriptionPhotoRequest) return;
+        const preview = document.getElementById("aiPrescriptionPhotoPreview");
+        preview.src = images[0].dataUrl;
+        preview.classList.remove("hidden");
+
+        const response = await fetch("/api/medicine/read-label", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            images: images.map(({ dataUrl, mimeType }) => ({
+              base64Data: dataUrl.split(",")[1],
+              mimeType
+            }))
+          })
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "Could not read the prescription.");
+        if (requestId !== aiPrescriptionPhotoRequest) return;
+
+        const recognizedText = typeof result.recognizedText === "string"
+          ? result.recognizedText.trim()
+          : "";
+        const medicineLines = Array.isArray(result.medicines)
+          ? result.medicines.map((medicine) => [
+            [medicine.name, medicine.strength].filter(Boolean).join(" "),
+            medicine.directions
+          ].filter(Boolean).join(" — ")).filter(Boolean)
+          : [];
+        const prescriptionText = recognizedText || medicineLines.join("\n");
+        if (!prescriptionText) {
+          throw new Error("No readable prescription text was found. Try a closer, clearer photo.");
+        }
+
+        document.getElementById("aiPrescriptionInput").value = prescriptionText;
+        const analyzed = await analyzePrescriptionWithAI();
+        if (requestId !== aiPrescriptionPhotoRequest) return;
+        setAiPrescriptionPhotoStatus(
+          analyzed
+            ? "Prescription text extracted and analyzed. Review the names and directions against the original before adding."
+            : "Text extracted, but analysis failed. Review it in the box and try Analyze again.",
+          !analyzed
+        );
+      } catch (error) {
+        if (requestId !== aiPrescriptionPhotoRequest) return;
+        console.error("Could not analyze uploaded prescription:", error);
+        setAiPrescriptionPhotoStatus(error.message || "Could not read the prescription photo.", true);
+      } finally {
+        if (requestId === aiPrescriptionPhotoRequest) input.disabled = false;
+      }
+    }
 
     async function analyzePrescriptionWithAI() {
       const text = (document.getElementById("aiPrescriptionInput")?.value || "").trim();
@@ -2094,7 +2833,7 @@
       if (!text) {
         resultsEl.innerHTML = `<div class="bg-pure rounded-2xl p-4 text-sm text-darkgreen">Enter medicine names above to analyze.</div>`;
         footerEl?.classList.add("hidden");
-        return;
+        return false;
       }
 
       resultsEl.innerHTML = `<div class="bg-sage rounded-2xl p-4 text-sm font-bold text-darkgreen">Gemini is analyzing the prescription...</div>`;
@@ -2108,32 +2847,39 @@
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "Prescription analysis failed.");
 
-        let html = "";
+        let duplicateHtml = "";
         let hasDuplicate = false;
         for (const item of data.items || []) {
           const name = item.name || "Medicine";
           const salt = item.genericSalt || name;
           const category = item.category || "General Care";
-          const slot = item.timeSlot || "08:00 AM • Morning";
-          const eng = item.englishNote || "Take 1 tablet after food.";
-          const tel = item.teluguNote || "భోజనం తర్వాత 1 బిళ్ళ వేసుకోండి";
-          const isDup = patient.medications.some(
-            (med) => normalizeGenericSalt(med.genericSalt) === normalizeGenericSalt(salt)
-          );
+          const validSlots = [
+            "08:00 AM • Morning",
+            "01:30 PM • Afternoon",
+            "09:00 PM • Night",
+            "Multiple times • See instructions",
+            "Not specified"
+          ];
+          const slot = validSlots.includes(item.timeSlot) ? item.timeSlot : "Not specified";
+          const eng = item.englishNote || "Directions not specified. Confirm with the prescription and care guide.";
+          const tel = item.teluguNote || "సూచనలు నిర్ధారించాలి.";
+          const candidate = { name, genericSalt: salt };
+          const isInSchedule = patient.medications.some((med) => isDuplicateMedication(candidate, med));
 
-          if (isDup) {
+          if (isInSchedule) {
             hasDuplicate = true;
-            html += `
+            duplicateHtml += `
               <div class="bg-pure rounded-2xl p-3.5 border-2 border-emergency space-y-1">
                 <div class="flex items-center justify-between gap-2">
                   <span class="text-xs font-extrabold text-emergency uppercase">✕ Duplicate Salt Blocked</span>
                   <span class="bg-cream text-darkgreen text-[11px] font-extrabold px-2 py-0.5 rounded-md">${escapeHtml(category)}</span>
                 </div>
                 <p class="text-sm font-extrabold text-darkgreen">${escapeHtml(name)} (${escapeHtml(salt)})</p>
-                <p class="text-xs text-emergency font-bold">Already active in ${escapeHtml(patient.shortName)}'s schedule — blocked to prevent double-dosing.</p>
+                <p class="text-xs text-emergency font-bold">Already active in ${escapeHtml(patient.shortName)}'s schedule; blocked from adding twice.</p>
               </div>`;
           } else {
-            lastSafeAiItems.push({
+            const pendingDuplicate = lastSafeAiItems.find((med) => isDuplicateMedication(candidate, med));
+            const medication = {
               id: "med_ai_" + Math.random().toString(36).slice(2, 7),
               name,
               genericSalt: salt,
@@ -2144,22 +2890,30 @@
               remainingTablets: 10,
               status: "PENDING",
               takenAt: ""
-            });
-            html += `
-              <div class="bg-pure rounded-2xl p-3.5 border border-primary/50 space-y-1">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="text-xs font-extrabold text-primary uppercase">✓ Safe &amp; Categorized</span>
-                  <span class="bg-sage text-primary text-[11px] font-extrabold px-2 py-0.5 rounded-md">${escapeHtml(category)}</span>
-                </div>
-                <p class="text-sm font-extrabold text-darkgreen">${escapeHtml(name)} (${escapeHtml(salt)})</p>
-                <p class="text-xs text-darkgreen/80">${escapeHtml(tel)}</p>
-              </div>`;
+            };
+            if (pendingDuplicate) {
+              hasDuplicate = true;
+              mergePrescriptionInstructions(pendingDuplicate, medication);
+            } else {
+              lastSafeAiItems.push(medication);
+            }
           }
         }
 
+        const safeItemsHtml = lastSafeAiItems.map((item) => `
+          <div class="bg-pure rounded-2xl p-3.5 border border-primary/50 space-y-1">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-extrabold text-primary uppercase">Review &amp; Confirm</span>
+              <span class="bg-sage text-primary text-[11px] font-extrabold px-2 py-0.5 rounded-md">${escapeHtml(item.category)}</span>
+            </div>
+            <p class="text-sm font-extrabold text-darkgreen">${escapeHtml(item.name)} (${escapeHtml(item.genericSalt)})</p>
+            <p class="text-xs text-darkgreen/80">${escapeHtml(item.timeSlot)} · ${escapeHtml(item.englishNote)}</p>
+            <p class="text-xs text-darkgreen/80">${escapeHtml(item.teluguNote)}</p>
+          </div>`).join("");
+        const html = duplicateHtml + safeItemsHtml;
         resultsEl.innerHTML = html || `<div class="bg-pure rounded-2xl p-4 text-sm text-darkgreen">No clear medicine entries found.</div>`;
         if (badgeEl) {
-          badgeEl.textContent = hasDuplicate ? "Duplicate Caught!" : "All Safe";
+          badgeEl.textContent = hasDuplicate ? "Duplicate Caught!" : "Review Before Adding";
           badgeEl.className = hasDuplicate
             ? "bg-emergency text-pure text-xs font-extrabold px-2.5 py-1 rounded-lg"
             : "bg-primary text-pure text-xs font-extrabold px-2.5 py-1 rounded-lg";
@@ -2167,6 +2921,7 @@
         if (footerEl) {
           footerEl.classList.toggle("hidden", lastSafeAiItems.length === 0);
         }
+        return true;
       } catch (error) {
         resultsEl.innerHTML = `<div class="bg-pure rounded-2xl p-4 border-2 border-emergency text-sm font-bold text-emergency">${escapeHtml(error.message)}</div>`;
         if (badgeEl) {
@@ -2174,14 +2929,28 @@
           badgeEl.className = "bg-emergency text-pure text-xs font-extrabold px-2.5 py-1 rounded-lg";
         }
         footerEl?.classList.add("hidden");
+        return false;
       }
     }
 
     async function applySafeAiTablets() {
       if (!lastSafeAiItems.length) return;
       const patient = patientsDB[activePatientKey];
+      const usedMedicines = patient.medications.slice();
+      const medicinesToAdd = [];
+      for (const medicine of lastSafeAiItems) {
+        if (usedMedicines.some((existing) => isDuplicateMedication(medicine, existing))) continue;
+        usedMedicines.push(medicine);
+        medicinesToAdd.push(medicine);
+      }
+      if (!medicinesToAdd.length) {
+        document.getElementById("aiSummaryNote").textContent = "No new medicines added; duplicates are already scheduled.";
+        document.getElementById("aiActionFooter")?.classList.add("hidden");
+        lastSafeAiItems = [];
+        return;
+      }
       const previousMedications = patient.medications.map((med) => ({ ...med }));
-      patient.medications.push(...lastSafeAiItems);
+      patient.medications.push(...medicinesToAdd);
       try {
         await persistPatients();
       } catch (error) {
@@ -2191,6 +2960,7 @@
       }
       lastSafeAiItems = [];
       document.getElementById("aiActionFooter")?.classList.add("hidden");
+      medicationPage = 0;
       renderWorkspace();
     }
 
