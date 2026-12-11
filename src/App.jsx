@@ -13,6 +13,17 @@ function getErrorMessage(error) {
   return error instanceof Error ? error.message : "Something went wrong. Please try again.";
 }
 
+async function parseApiResponse(response) {
+  if (!response.headers.get("content-type")?.includes("application/json")) {
+    throw new Error(`The server returned ${response.status}. Check that the CareLoop API is deployed.`);
+  }
+  try {
+    return await response.json();
+  } catch {
+    throw new Error("The server returned an invalid API response.");
+  }
+}
+
 function usernameAuthEmail(username) {
   return `${username.trim().toLowerCase()}@login.careloop.invalid`;
 }
@@ -322,7 +333,7 @@ function LoginPage({ authError, hasAuthSession, onSignIn, onSignUp, onSignOut })
                 required
                 minLength={3}
                 maxLength={30}
-                pattern="[a-zA-Z0-9._-]{3,30}"
+                pattern={"[a-zA-Z0-9._\\-]{3,30}"}
                 value={guideUsername}
                 onChange={(event) => setGuideUsername(event.target.value)}
                 className="w-full rounded-xl border border-secondary/60 px-4 py-3 bg-cream"
@@ -337,7 +348,7 @@ function LoginPage({ authError, hasAuthSession, onSignIn, onSignUp, onSignOut })
               required
               minLength={3}
               maxLength={30}
-              pattern="[a-zA-Z0-9._-]{3,30}"
+              pattern={"[a-zA-Z0-9._\\-]{3,30}"}
               value={username}
               onChange={(event) => setUsername(event.target.value)}
               className="w-full rounded-xl border border-secondary/60 px-4 py-3 bg-cream"
@@ -1074,7 +1085,7 @@ export default function App() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ guideUsername, patientUsername: username, password })
         });
-        const result = await response.json();
+        const result = await parseApiResponse(response);
         if (!response.ok) throw new Error(result.error || "Could not sign in to the patient account.");
         const { error } = await supabase.auth.setSession(result.session);
         if (error) throw error;
@@ -1103,7 +1114,7 @@ export default function App() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username, password })
     });
-    const result = await response.json();
+    const result = await parseApiResponse(response);
     if (!response.ok) {
       throw new Error(result.error || "Could not create the Patient Guide account.");
     }
