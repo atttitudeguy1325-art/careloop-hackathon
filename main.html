@@ -1467,8 +1467,9 @@
         const licenseUrl = new URL(result.image.licenseUrl);
         if (
           imageUrl.protocol !== "https:" ||
-          !imageUrl.hostname.endsWith("wikimedia.org") ||
+          !["upload.wikimedia.org", "thumb.wikimedia.org"].includes(imageUrl.hostname) ||
           sourceUrl.protocol !== "https:" ||
+          sourceUrl.hostname !== "commons.wikimedia.org" ||
           licenseUrl.protocol !== "https:" ||
           !result.image.license
         ) {
