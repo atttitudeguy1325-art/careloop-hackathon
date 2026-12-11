@@ -158,7 +158,7 @@
       <div class="p-4 border-t border-secondary/30">
         <button
           onclick="openEmergencyModal()"
-          title="Displays emergency guidance only; it does not call emergency services or notify caregivers."
+          title="Requests a caretaker call when configured; CareLoop does not dispatch emergency services."
           class="w-full bg-emergency hover:opacity-95 text-pure font-extrabold text-sm py-3.5 px-4 rounded-2xl flex items-center justify-center gap-2 shadow-sm transition"
         >
           <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
@@ -166,7 +166,7 @@
             <line x1="12" y1="9" x2="12" y2="13" />
             <line x1="12" y1="17" x2="12.01" y2="17" />
           </svg>
-          <span>Emergency help info</span>
+          <span>Caretaker call</span>
         </button>
       </div>
     </aside>
@@ -559,13 +559,13 @@
           <span class="text-[11px] font-extrabold">Elder View</span>
         </button>
 
-        <button onclick="openEmergencyModal()" title="Displays emergency guidance only; it does not contact anyone." class="flex flex-col items-center justify-center py-1.5 rounded-xl bg-emergency text-pure shadow-sm">
+        <button onclick="openEmergencyModal()" title="Requests a caretaker call when configured; no ambulance is dispatched." class="flex flex-col items-center justify-center py-1.5 rounded-xl bg-emergency text-pure shadow-sm">
           <svg class="w-5 h-5 text-pure mb-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
             <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
             <line x1="12" y1="9" x2="12" y2="13" />
             <line x1="12" y1="17" x2="12.01" y2="17" />
           </svg>
-          <span class="text-[11px] font-extrabold">Help info</span>
+          <span class="text-[11px] font-extrabold">Call Guide</span>
         </button>
       </div>
     </nav>
@@ -661,10 +661,6 @@
             <p id="focusMedTelugu" class="text-xl sm:text-2xl font-extrabold text-primary">
               టిఫిన్ తర్వాత 1 బిళ్ళ
             </p>
-            <div class="inline-flex items-center gap-2 bg-sage text-primary px-3.5 py-1.5 rounded-full text-xs font-extrabold">
-              <span class="w-2 h-2 rounded-full bg-primary animate-pulse"></span>
-              <span id="focusAudioStatusText">వాయిస్ వినిపిస్తోంది...</span>
-            </div>
           </div>
 
           <!-- AI Tablet Strip Scanner Trigger (Minimal Telugu Label) -->
@@ -735,7 +731,7 @@
         <!-- Full-Width Emergency Red Panic Trigger (#B42318) -->
         <button
           onclick="triggerElderPanicFromFocus()"
-          title="This displays emergency instructions only; it does not dispatch an SOS."
+          title="Requests a caretaker call when configured; it does not dispatch an ambulance."
           class="w-full bg-emergency hover:opacity-95 text-pure font-extrabold text-lg sm:text-xl py-4.5 px-6 rounded-2xl shadow-soft transition active:scale-95 flex items-center justify-center gap-3 min-h-[62px]"
         >
           <svg class="w-7 h-7 text-pure shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
@@ -743,10 +739,10 @@
             <line x1="12" y1="9" x2="12" y2="13" />
             <line x1="12" y1="17" x2="12.01" y2="17" />
           </svg>
-          <span>సహాయం కావాలి</span>
+          <span>సంరక్షకుడికి కాల్</span>
         </button>
         <p class="text-center text-xs font-semibold text-darkgreen/75">
-          This only displays guidance. It does not call emergency services or notify caregivers.
+          This requests a caretaker call when configured; it does not dispatch emergency services or book an ambulance.
         </p>
 
       </div>
@@ -1103,12 +1099,14 @@
     const medicationsPerPage = 3;
     let focusMedIndex = 0;
     let modalDetectedSalt = "";
+    let modalDuplicateMedId = null;
     let activeTeluguAudio = null;
     let elderCameraStream = null;
     let erQrPayloadHandler = null;
     let doseTakenHandler = null;
     let doseProgressHandler = null;
     let dosePermissionHandler = null;
+    let emergencyHandler = null;
 
     function notifyErQrPayload(patient = patientsDB[activePatientKey] || null) {
       if (typeof erQrPayloadHandler === "function") {
@@ -1146,6 +1144,14 @@
           throw new Error("Dose confirmation is not ready. Please reload and try again.");
         }
         return doseTakenHandler(...args);
+      },
+      setEmergencyHandler: (handler) => {
+        emergencyHandler = handler;
+      },
+      triggerEmergency: (patient = patientsDB[activePatientKey] || null) => {
+        if (typeof emergencyHandler !== "function" || !patient) return false;
+        emergencyHandler(patient);
+        return true;
       },
       selectPatient: (key) => selectParent(key),
       setPersistenceHandler: (handler) => {
@@ -1749,7 +1755,6 @@
     }
 
     function closeElderFocusLayout() {
-      stopAllTeluguVoice();
       stopElderCamera();
       document.getElementById("layout3ElderFocus").classList.add("hidden");
       document.getElementById("layout4Workspace").classList.remove("hidden");
@@ -1980,24 +1985,29 @@
     }
 
     function triggerElderPanicFromFocus() {
+      const patient = patientsDB[activePatientKey];
+      if (!patient) return;
       const banner = document.getElementById("workspaceAlertBanner");
       const titleEl = document.getElementById("workspaceAlertTitle");
       const descEl = document.getElementById("workspaceAlertDesc");
+      const statusEl = document.getElementById("focusAudioStatusText");
 
-      if (banner && titleEl && descEl) {
-        titleEl.textContent = "Emergency help has not been sent";
-        descEl.textContent = "CareLoop is not connected to emergency dispatch or caregiver messaging. Call your local emergency services or care guide directly.";
-        banner.classList.remove("hidden");
+      if (window.CareLoop?.triggerEmergency?.(patient)) {
+        if (statusEl) statusEl.textContent = "Submitting caretaker call request. No ambulance is dispatched.";
+        return;
       }
 
-      const statusEl = document.getElementById("focusAudioStatusText");
-      playPureTeluguSpeech("కేర్‌లూప్ అత్యవసర సేవలను సంప్రదించలేదు. దయచేసి స్థానిక అత్యవసర సేవలకు లేదా మీ సంరక్షకుడికి నేరుగా కాల్ చేయండి.", statusEl);
+      if (banner && titleEl && descEl) {
+        titleEl.textContent = "Caretaker call unavailable";
+        descEl.textContent = "CareLoop could not submit the call request. Call your local emergency services or care guide directly.";
+        banner.classList.remove("hidden");
+      }
+      playPureTeluguSpeech("కేర్‌లూప్ సంరక్షకుడికి కాల్ అభ్యర్థన పంపలేకపోయింది. దయచేసి స్థానిక అత్యవసర సేవలకు లేదా సంరక్షకుడికి నేరుగా కాల్ చేయండి.", statusEl);
     }
 
     // 6. MODAL CONTROLS & INITIAL BOOTSTRAP
     function openEmergencyModal() {
       triggerElderPanicFromFocus();
-      closeElderFocusLayout();
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
 
@@ -3069,9 +3079,6 @@
     }
 
     // Initialize Workspace on Load
-    if ("speechSynthesis" in window) {
-      window.speechSynthesis.getVoices();
-    }
     renderWorkspace();
   </script>
 </body>

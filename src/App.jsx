@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import legacyHtml from "../main.html?raw";
 import ErQrScannerModal from "./components/ErQrScannerModal";
+import EmergencyStatusPanel from "./components/EmergencyStatusPanel";
 import { QRCodeSVG } from "qrcode.react";
 import { isSupabaseConfigured, supabase } from "./supabase";
 import {
@@ -235,6 +236,7 @@ function LoginPage({ authError, hasAuthSession, onSignIn, onSignUp, onSignOut })
   const [username, setUsername] = useState("");
   const [guideUsername, setGuideUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [caretakerPhone, setCaretakerPhone] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
@@ -247,8 +249,9 @@ function LoginPage({ authError, hasAuthSession, onSignIn, onSignUp, onSignOut })
 
     try {
       if (mode === "sign-up") {
-        await onSignUp(username.trim().toLowerCase(), password);
+        await onSignUp(username.trim().toLowerCase(), password, caretakerPhone.trim());
         setNotice("Patient Guide account created. Sign in with your username and password.");
+        setCaretakerPhone("");
         setMode("sign-in");
       } else {
         await onSignIn(username.trim().toLowerCase(), password, role, guideUsername.trim().toLowerCase());
@@ -348,6 +351,24 @@ function LoginPage({ authError, hasAuthSession, onSignIn, onSignUp, onSignOut })
               placeholder="Enter your password"
             />
           </label>
+          {mode === "sign-up" && role === "guide" && (
+            <label className="block space-y-1.5">
+              <span className="text-sm font-bold text-darkgreen">Caretaker phone number *</span>
+              <input
+                type="tel"
+                autoComplete="tel"
+                required
+                maxLength={20}
+                value={caretakerPhone}
+                onChange={(event) => setCaretakerPhone(event.target.value)}
+                className="w-full rounded-xl border border-secondary/60 px-4 py-3 bg-cream"
+                placeholder="e.g. +919876543210"
+              />
+              <span className="block text-[11px] text-darkgreen/65">
+                Used when a patient requests a caretaker call. Calls are simulated unless Twilio is configured; no ambulance is booked.
+              </span>
+            </label>
+          )}
 
           {(error || authError) && (
             <p role="alert" className="rounded-xl bg-red-50 text-emergency px-3 py-2.5 text-sm font-bold">
@@ -442,6 +463,9 @@ function AddPatientDialog({ onClose, onPatientAdded }) {
       fullName: `${name} (${age})`,
       shortName: name,
       teluguName: String(formData.get("teluguName") || "").trim(),
+      preferredLanguage: String(formData.get("preferredLanguage") || "en").trim().toLowerCase(),
+      caretakerName: String(formData.get("caretakerName") || "").trim(),
+      caretakerPhone: String(formData.get("caretakerPhone") || "").trim(),
       age,
       bloodGroup: String(formData.get("bloodGroup") || "Not recorded"),
       conditions: String(formData.get("conditions") || "").trim() || "Not recorded",
@@ -498,6 +522,27 @@ function AddPatientDialog({ onClose, onPatientAdded }) {
           <label className="block space-y-1.5">
             <span className="text-sm font-bold">Patient password *</span>
             <input name="patientPassword" type="password" required minLength={6} autoComplete="new-password" className="w-full rounded-xl border border-secondary/60 bg-pure px-4 py-3" />
+          </label>
+          <label className="block space-y-1.5">
+            <span className="text-sm font-bold">Preferred language (for AI calls) *</span>
+            <select name="preferredLanguage" defaultValue="te" className="w-full rounded-xl border border-secondary/60 bg-pure px-4 py-3">
+              <option value="te">Telugu (తెలుగు)</option>
+              <option value="en">English</option>
+              <option value="hi">Hindi (हिन्दी)</option>
+              <option value="ta">Tamil (தமிழ்)</option>
+              <option value="kn">Kannada (ಕನ್ನಡ)</option>
+              <option value="ml">Malayalam (മലയാളം)</option>
+              <option value="mr">Marathi (मराठी)</option>
+              <option value="bn">Bengali (বাংলা)</option>
+            </select>
+          </label>
+          <label className="block space-y-1.5">
+            <span className="text-sm font-bold">Caretaker name</span>
+            <input name="caretakerName" maxLength={80} placeholder="e.g. Ramesh (Son)" className="w-full rounded-xl border border-secondary/60 bg-pure px-4 py-3" />
+          </label>
+          <label className="block space-y-1.5">
+            <span className="text-sm font-bold">Caretaker phone (for AI emergency call)</span>
+            <input name="caretakerPhone" type="tel" maxLength={20} placeholder="e.g. +919876543210" className="w-full rounded-xl border border-secondary/60 bg-pure px-4 py-3" />
           </label>
           <label className="block space-y-1.5">
             <span className="text-sm font-bold">Name in Telugu (optional)</span>
@@ -585,6 +630,9 @@ export default function App() {
   const testAlarmTimeoutRef = useRef(null);
   const preferenceSaveSequenceRef = useRef(0);
   const preferenceSaveQueueRef = useRef(Promise.resolve());
+  const [emergencyState, setEmergencyState] = useState({ open: false, loading: false, emergency: null, error: "" });
+  const [caretakerNotifications, setCaretakerNotifications] = useState([]);
+  const emergencyInFlightRef = useRef(false);
 
   authSessionRef.current = authSession;
   workspaceSessionRef.current = session;
@@ -1096,8 +1144,12 @@ export default function App() {
       now,
       Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"
     ));
+    window.CareLoop?.setEmergencyHandler?.((patient) => {
+      triggerImmediateEmergency(patient);
+    });
 
     return () => {
+      window.CareLoop?.setEmergencyHandler?.(null);
       window.CareLoop?.setErQrPayloadHandler?.(null);
       window.CareLoop?.setDoseTakenHandler?.(null);
       window.CareLoop?.setDosePermissionHandler?.(null);
@@ -1264,6 +1316,144 @@ export default function App() {
     }
   }, [session]);
 
+  useEffect(() => {
+    if (!session || session.role !== "guide") {
+      setCaretakerNotifications([]);
+      return undefined;
+    }
+
+    let active = true;
+    async function fetchNotifications() {
+      const accessToken = authSessionRef.current?.access_token;
+      if (!accessToken) return;
+      try {
+        const response = await fetch("/api/emergencies/caretaker-notifications", {
+          headers: { Authorization: `Bearer ${accessToken}` }
+        });
+        if (!response.ok || !active) return;
+        const data = await response.json();
+        if (active && Array.isArray(data.notifications)) {
+          setCaretakerNotifications(data.notifications);
+        }
+      } catch {
+        // Non-fatal background refresh
+      }
+    }
+
+    fetchNotifications();
+    const timer = setInterval(fetchNotifications, 15000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [session]);
+
+  function getOptionalLocation() {
+    return new Promise((resolve) => {
+      if (typeof navigator === "undefined" || !navigator.geolocation) {
+        resolve({ authorized: false });
+        return;
+      }
+      let settled = false;
+      const timeoutId = setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          resolve({ authorized: false });
+        }
+      }, 2500);
+
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timeoutId);
+          resolve({
+            authorized: true,
+            latitude: pos.coords.latitude,
+            longitude: pos.coords.longitude
+          });
+        },
+        () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timeoutId);
+          resolve({ authorized: false });
+        },
+        { enableHighAccuracy: false, timeout: 2200, maximumAge: 60000 }
+      );
+    });
+  }
+
+  async function triggerImmediateEmergency(patient) {
+    if (!patient?.id) return;
+    if (emergencyInFlightRef.current) return;
+
+    if (!supabase) {
+      setEmergencyState({
+        open: true,
+        loading: false,
+        emergency: null,
+        error: "Sign-in is unavailable because Supabase is not configured."
+      });
+      return;
+    }
+
+    emergencyInFlightRef.current = true;
+    setEmergencyState({ open: true, loading: true, emergency: null, error: "" });
+
+    try {
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError) throw sessionError;
+      const accessToken = sessionData.session?.access_token;
+      if (!accessToken) {
+        throw new Error("Please sign in to place a caretaker call.");
+      }
+
+      const idempotencyKey = crypto.randomUUID();
+      const location = await getOptionalLocation();
+      const requestBody = JSON.stringify({ patientId: patient.id, location, idempotencyKey });
+      const submitEmergency = (token) => fetch("/api/emergencies", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`
+        },
+        body: requestBody
+      });
+      let response = await submitEmergency(accessToken);
+
+      if (response.status === 401) {
+        const { data: refreshedData, error: refreshError } = await supabase.auth.refreshSession();
+        const refreshedAccessToken = refreshedData.session?.access_token;
+        if (refreshError || !refreshedAccessToken) {
+          throw new Error("Your sign-in session expired. Sign in again before placing a call.");
+        }
+        response = await submitEmergency(refreshedAccessToken);
+      }
+
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(result.error || "Could not initiate the caretaker call.");
+      }
+
+      setEmergencyState({
+        open: true,
+        loading: false,
+        emergency: result.emergency,
+        error: ""
+      });
+    } catch (error) {
+      setEmergencyState({
+        open: true,
+        loading: false,
+        emergency: null,
+        error: getErrorMessage(error)
+      });
+    } finally {
+      emergencyInFlightRef.current = false;
+    }
+  }
+
   async function signIn(username, password, role, guideUsername) {
     if (!supabase) throw new Error("Supabase is not configured.");
     requestedRoleRef.current = role;
@@ -1298,11 +1488,11 @@ export default function App() {
     }
   }
 
-  async function signUp(username, password) {
+  async function signUp(username, password, caretakerPhone) {
     const response = await fetch("/api/auth/create-guide", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username, password })
+      body: JSON.stringify({ username, password, caretakerPhone })
     });
     const result = await parseApiResponse(response);
     if (!response.ok) {
@@ -1685,6 +1875,36 @@ export default function App() {
         </main>
       )}
 
+      {authReady && !loadingWorkspace && session?.role === "guide" && caretakerNotifications.length > 0 && (
+        <section aria-label="Caretaker call notifications" className="mx-auto max-w-6xl px-4 sm:px-6 pt-3">
+          <div className="rounded-2xl border-2 border-emergency bg-red-50 p-4 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-sm font-extrabold text-emergency">
+                Caretaker Call Alerts ({caretakerNotifications.length})
+              </p>
+              <span className="text-xs font-bold text-darkgreen/75">
+                Caretaker-call alerts only — no ambulance booking
+              </span>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+              {caretakerNotifications.slice(0, 4).map((note) => (
+                <div key={note.id} className="rounded-xl bg-pure border border-emergency/30 p-3 text-xs space-y-1">
+                  <p className="font-extrabold text-darkgreen">
+                    {note.patientName} • {note.emergencyId}
+                  </p>
+                  <p className="text-darkgreen/80">
+                    AI Call Language: {note.languageLabel || note.languageCode} • Location:{" "}
+                    {note.location?.authorized
+                      ? `${note.location.latitude.toFixed(4)}, ${note.location.longitude.toFixed(4)}`
+                      : "Not shared"}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
       <div
         ref={workspaceRef}
         hidden={!authReady || loadingWorkspace || (session?.role === "guide" && patientCount === 0)}
@@ -1731,6 +1951,14 @@ export default function App() {
           onAction={handleAlarmAction}
           busy={alarmBusy}
           error={alarmError}
+        />
+      )}
+      {emergencyState.open && (
+        <EmergencyStatusPanel
+          emergency={emergencyState.emergency}
+          loading={emergencyState.loading}
+          error={emergencyState.error}
+          onClose={() => setEmergencyState({ open: false, loading: false, emergency: null, error: "" })}
         />
       )}
     </div>
