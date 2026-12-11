@@ -1,0 +1,51 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html {
+  scroll-behavior: smooth;
+  font-size: 16px;
+  overflow-x: hidden;
+}
+
+html.large-text {
+  font-size: 18.5px;
+}
+
+body {
+  background-color: #fff9ef;
+  color: #26352c;
+  font-family: "Plus Jakarta Sans", "Noto Sans Telugu", sans-serif;
+  overflow-x: hidden;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.subtle-sage-banner {
+  background: linear-gradient(135deg, #eaf2e8 0%, #fff9ef 100%);
+}
+
+button:focus-visible,
+select:focus-visible,
+input:focus-visible {
+  outline: 3px solid #39765b;
+  outline-offset: 2px;
+}
+
+.legacy-workspace.logged-out {
+  display: none;
+}
+
+.legacy-workspace.patient-session #layout4Workspace {
+  display: none !important;
+}
+
+.legacy-workspace.patient-session #layout3ElderFocus {
+  display: flex !important;
+}
+
+.legacy-workspace.patient-session #layout3ElderFocus > header button:first-child {
+  display: none;
+}

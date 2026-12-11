@@ -1,0 +1,2055 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CareLoop — Clinical Workspace &amp; Elder Focus Care</title>
+  <!-- Load Plus Jakarta Sans & Noto Sans Telugu -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Telugu:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            primary: '#39765B',
+            sage: '#EAF2E8',
+            cream: '#FFF9EF',
+            pure: '#FFFFFF',
+            darkgreen: '#26352C',
+            secondary: '#8EAD91',
+            hovergreen: '#2D6049',
+            emergency: '#B42318',
+          },
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', '"Noto Sans Telugu"', 'sans-serif'],
+          },
+          boxShadow: {
+            soft: '0 10px 30px -5px rgba(38, 53, 44, 0.08)',
+            card: '0 4px 18px -2px rgba(38, 53, 44, 0.06)',
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Strict Nature Green & Cream Palette Only */
+    html {
+      scroll-behavior: smooth;
+      font-size: 16px;
+      overflow-x: hidden;
+    }
+    html.large-text {
+      font-size: 18.5px;
+    }
+    body {
+      background-color: #FFF9EF;
+      color: #26352C;
+      font-family: 'Plus Jakarta Sans', 'Noto Sans Telugu', sans-serif;
+      overflow-x: hidden;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    .subtle-sage-banner {
+      background: linear-gradient(135deg, #EAF2E8 0%, #FFF9EF 100%);
+    }
+    button:focus-visible, select:focus-visible, input:focus-visible {
+      outline: 3px solid #39765B;
+      outline-offset: 2px;
+    }
+  </style>
+</head>
+<body class="bg-cream text-darkgreen antialiased selection:bg-sage selection:text-darkgreen">
+
+  <!-- ========================================================================= -->
+  <!-- LAYOUT 4: LEFT-SIDEBAR CLINICAL WORKSPACE (MAIN CAREGIVER VIEW)           -->
+  <!-- ========================================================================= -->
+  <div id="layout4Workspace" class="min-h-screen flex flex-col lg:flex-row pb-24 lg:pb-0">
+
+    <!-- FIXED 260PX LEFT NAVIGATION RAIL (Desktop) -->
+    <aside class="hidden lg:flex lg:w-[265px] lg:flex-col lg:fixed lg:inset-y-0 bg-primary text-pure z-30 shadow-soft">
+      <!-- Brand Header -->
+      <div class="px-6 py-6 border-b border-secondary/30 flex items-center gap-3">
+        <div class="w-11 h-11 rounded-2xl bg-pure flex items-center justify-center shrink-0">
+          <svg class="w-6 h-6 text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+            <path d="M12 7v6" />
+            <path d="M9 10h6" />
+          </svg>
+        </div>
+        <div>
+          <span class="text-2xl font-extrabold tracking-tight text-pure block leading-none">CareLoop</span>
+          <span class="text-xs font-semibold text-sage block mt-1">Clinical Family Sync</span>
+        </div>
+      </div>
+
+      <!-- Navigation Rail Links -->
+      <nav class="flex-1 px-4 py-5 space-y-1.5 overflow-y-auto">
+        <p class="px-3 text-[11px] font-extrabold uppercase tracking-wider text-sage/80 mb-2">Caregiver Workspace</p>
+
+        <button
+          id="navOverview"
+          onclick="switchWorkspaceTab('overview')"
+          class="w-full flex items-center gap-3 px-4 py-3.5 rounded-2xl font-bold text-base bg-pure text-darkgreen shadow-sm transition text-left"
+        >
+          <svg class="w-5 h-5 text-primary shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <rect x="3" y="3" width="7" height="7" rx="1.5" />
+            <rect x="14" y="3" width="7" height="7" rx="1.5" />
+            <rect x="14" y="14" width="7" height="7" rx="1.5" />
+            <rect x="3" y="14" width="7" height="7" rx="1.5" />
+          </svg>
+          <span>Dashboard Overview</span>
+        </button>
+
+        <div id="patientNavList" class="space-y-1.5"></div>
+
+        <div class="pt-3 pb-1">
+          <p class="px-3 text-[11px] font-extrabold uppercase tracking-wider text-sage/80 mb-2">Safety &amp; Emergency</p>
+        </div>
+
+        <button
+          id="navAiCategorizer"
+          onclick="switchWorkspaceTab('ai')"
+          class="w-full flex items-center justify-between px-4 py-3 rounded-2xl font-bold text-sm text-pure hover:bg-hovergreen transition text-left"
+        >
+          <span class="flex items-center gap-3">
+            <svg class="w-5 h-5 text-sage shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" />
+            </svg>
+            <span>AI Rx Categorizer</span>
+          </span>
+          <span class="bg-sage text-darkgreen text-[10px] font-extrabold px-2 py-0.5 rounded-md">AI</span>
+        </button>
+
+        <button
+          id="navVault"
+          onclick="switchWorkspaceTab('vault')"
+          class="w-full flex items-center gap-3 px-4 py-3 rounded-2xl font-bold text-sm text-pure hover:bg-hovergreen transition text-left"
+        >
+          <svg class="w-5 h-5 text-sage shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <rect x="3" y="3" width="7" height="7" />
+            <rect x="14" y="3" width="7" height="7" />
+            <rect x="14" y="14" width="7" height="7" />
+            <rect x="3" y="14" width="7" height="7" />
+          </svg>
+          <span>Health Vault &amp; ER QR</span>
+        </button>
+
+        <!-- Highlighted Transition Trigger to Layout 3 (Elder Focus View) -->
+        <div class="pt-4">
+          <button
+            onclick="openElderFocusLayout(0)"
+            class="w-full bg-cream hover:bg-sage text-darkgreen border-2 border-secondary font-extrabold text-sm px-4 py-4 rounded-2xl shadow-md transition active:scale-95 flex items-center justify-between"
+          >
+            <span class="flex items-center gap-2.5">
+              <span class="w-2.5 h-2.5 rounded-full bg-primary"></span>
+              <span>Elder Focus View</span>
+            </span>
+            <span class="text-primary font-extrabold">Open →</span>
+          </button>
+        </div>
+      </nav>
+
+      <!-- Sidebar Footer -->
+      <div class="p-4 border-t border-secondary/30">
+        <button
+          onclick="openEmergencyModal()"
+          class="w-full bg-emergency hover:opacity-95 text-pure font-extrabold text-sm py-3.5 px-4 rounded-2xl flex items-center justify-center gap-2 shadow-sm transition"
+        >
+          <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+            <line x1="12" y1="9" x2="12" y2="13" />
+            <line x1="12" y1="17" x2="12.01" y2="17" />
+          </svg>
+          <span>Emergency SOS</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- MAIN WORKSPACE AREA (Right of 265px Sidebar on Desktop) -->
+    <div class="flex-1 lg:pl-[265px] flex flex-col min-w-0">
+
+      <!-- TOP UTILITY HEADER (Cream Background #FFF9EF with Dark Green Text #26352C) -->
+      <header class="sticky top-0 z-20 bg-cream/95 backdrop-blur-md border-b border-secondary/40 px-4 sm:px-6 lg:px-8 py-3.5">
+        <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
+          
+          <!-- Mobile Brand Mark + Patient Selector -->
+          <div class="flex items-center gap-2.5 flex-wrap">
+            <div class="lg:hidden flex items-center gap-2 mr-1">
+              <div class="w-9 h-9 rounded-xl bg-primary text-pure flex items-center justify-center font-extrabold">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+                  <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+                </svg>
+              </div>
+              <span class="font-extrabold text-lg text-darkgreen">CareLoop</span>
+            </div>
+
+            <!-- Select Patient Dropdown -->
+            <div class="flex items-center gap-2 bg-pure border border-secondary/60 rounded-xl px-3 py-1.5 shadow-sm">
+              <label for="patientSelect" class="text-xs font-extrabold uppercase tracking-wider text-primary hidden sm:inline">Patient:</label>
+              <select
+                id="patientSelect"
+                onchange="selectParent(this.value)"
+                class="bg-transparent font-extrabold text-sm sm:text-base text-darkgreen focus:outline-none cursor-pointer pr-2"
+              >
+                <option value="amma">Lakshmi Devi (Amma, 68)</option>
+                <option value="nanna">Ramesh Rao (Nanna, 72)</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Right Action Controls -->
+          <div class="flex items-center gap-2 sm:gap-3">
+            <!-- Text Size Toggle -->
+            <button
+              onclick="toggleTextSize()"
+              class="bg-pure border-2 border-primary text-darkgreen hover:bg-sage font-bold px-3 py-2 rounded-xl text-xs sm:text-sm transition flex items-center gap-1.5 min-h-[42px]"
+              title="Adjust text size"
+            >
+              <svg class="w-4 h-4 text-primary shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+                <path d="M4 7V4h16v3M9 20h6M12 4v16" />
+              </svg>
+              <span id="textSizeLabel">Normal</span>
+            </button>
+
+            <!-- + Add Medicine Strip Modal Button -->
+            <button
+              onclick="openAddStripModal()"
+              class="hidden sm:flex bg-pure hover:bg-sage text-darkgreen border-2 border-primary font-bold px-3.5 py-2 rounded-xl text-sm transition items-center gap-1.5 min-h-[42px]"
+            >
+              <span>+ Add Strip</span>
+            </button>
+
+            <!-- Primary CTA: Open Layout 3 (Elder Focus View) -->
+            <button
+              onclick="openElderFocusLayout(0)"
+              class="bg-primary hover:bg-hovergreen text-pure font-extrabold px-4 py-2.5 rounded-xl text-xs sm:text-sm shadow-sm transition active:scale-95 flex items-center gap-2 min-h-[42px]"
+            >
+              <span>Open Elder Focus View</span>
+              <span aria-hidden="true">→</span>
+            </button>
+          </div>
+
+        </div>
+      </header>
+
+      <!-- MAIN SCROLLABLE WORKSPACE CONTENT -->
+      <main class="flex-1 px-4 sm:px-6 lg:px-8 py-6 max-w-6xl w-full mx-auto space-y-6">
+
+        <!-- LIVE ESCALATION / ELDER PANIC BANNER (Shows when Overdue or Elder Panic triggered) -->
+        <div id="workspaceAlertBanner" class="hidden bg-emergency text-pure rounded-3xl p-4 sm:p-5 shadow-soft flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div class="flex items-start sm:items-center gap-3.5">
+            <div class="w-11 h-11 rounded-2xl bg-pure/15 flex items-center justify-center shrink-0">
+              <svg class="w-6 h-6 text-pure" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                <line x1="12" y1="9" x2="12" y2="13" />
+                <line x1="12" y1="17" x2="12.01" y2="17" />
+              </svg>
+            </div>
+            <div>
+              <h3 id="workspaceAlertTitle" class="font-extrabold text-base sm:text-lg">Missed Dose Escalation Alert!</h3>
+              <p id="workspaceAlertDesc" class="text-sm text-pure/95">15 mins past scheduled time — Family caregivers alerted automatically.</p>
+            </div>
+          </div>
+          <button onclick="dismissWorkspaceAlert()" class="bg-pure text-emergency font-extrabold text-sm px-4 py-2.5 rounded-xl self-end sm:self-center shrink-0">
+            Acknowledge
+          </button>
+        </div>
+
+        <!-- LIGHT SAGE HERO SUMMARY BANNER (#EAF2E8) -->
+        <section class="bg-sage rounded-3xl p-5 sm:p-7 border border-secondary/50 shadow-card">
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-5">
+            <div class="space-y-2 max-w-2xl">
+              <div class="inline-flex items-center gap-2 bg-pure px-3 py-1 rounded-full border border-secondary/50">
+                <span class="w-2 h-2 rounded-full bg-primary"></span>
+                <span class="text-xs font-extrabold text-primary">24/7 Care Sync Active • Layout 4 Clinical Workspace</span>
+              </div>
+              <h1 id="workspaceHeading" class="text-2xl sm:text-3xl font-extrabold text-darkgreen tracking-tight">
+                Lakshmi Devi (Amma, 68) — Care Overview
+              </h1>
+              <p class="text-sm sm:text-base text-darkgreen/85 leading-relaxed">
+                Track daily tablet-strip confirmations or switch to <strong>Elder Focus View</strong> for an oversized, zero-clutter parent screen.
+              </p>
+            </div>
+
+            <!-- Live Adherence & Simulation Controls -->
+            <div class="bg-pure rounded-2xl p-4 border border-secondary/50 flex flex-col sm:flex-row md:flex-col items-stretch sm:items-center md:items-end justify-between gap-3 shrink-0">
+              <div class="text-left md:text-right">
+                <span class="text-xs font-bold text-darkgreen/75 block">Today's Adherence</span>
+                <span id="workspaceAdherenceStat" class="text-2xl font-extrabold text-primary tabular-nums">1 of 2 Taken (50%)</span>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button
+                  onclick="triggerOverdueSimulation()"
+                  class="bg-pure hover:bg-sage text-emergency border border-emergency font-bold text-xs px-3 py-2 rounded-xl transition"
+                >
+                  Simulate Missed Dose
+                </button>
+                <button
+                  onclick="openElderFocusLayout(0)"
+                  class="bg-primary hover:bg-hovergreen text-pure font-bold text-xs px-3.5 py-2 rounded-xl transition"
+                >
+                  Elder Focus Mode →
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== SECTION A: OVERVIEW & MEDICATION STRIP SCHEDULE ==================== -->
+        <div id="sectionOverview" class="space-y-6">
+          
+          <!-- 3-Card Summary Row -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div class="bg-pure rounded-3xl p-5 border border-secondary/40 shadow-card">
+              <span class="text-xs font-extrabold uppercase tracking-wider text-primary">Strip Refill Monitor</span>
+              <p id="overviewRefillTitle" class="text-xl font-extrabold text-darkgreen mt-1 tabular-nums">4 Tablets Remaining</p>
+              <p id="overviewRefillSub" class="text-xs sm:text-sm text-darkgreen/80 mt-1">Telma 40mg strip • Reorder recommended soon</p>
+            </div>
+
+            <div class="bg-pure rounded-3xl p-5 border border-secondary/40 shadow-card">
+              <span class="text-xs font-extrabold uppercase tracking-wider text-primary">Known Drug Allergies</span>
+              <p id="overviewAllergies" class="text-xl font-extrabold text-emergency mt-1">Penicillin, Ibuprofen</p>
+            </div>
+
+            <div class="bg-pure rounded-3xl p-5 border border-secondary/40 shadow-card">
+              <span class="text-xs font-extrabold uppercase tracking-wider text-primary">Emergency Profile</span>
+              <p id="overviewBlood" class="text-xl font-extrabold text-darkgreen mt-1">Blood: O+ve • BP &amp; Sugar</p>
+              <button onclick="switchWorkspaceTab('vault')" class="text-xs sm:text-sm font-extrabold text-primary underline mt-1">
+                Generate 30-Min ER QR Pass →
+              </button>
+            </div>
+          </div>
+
+          <!-- Daily Tablet Strip Schedule List -->
+          <div class="bg-pure rounded-3xl p-5 sm:p-7 border border-secondary/40 shadow-card">
+            <div class="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-sage">
+              <div>
+                <h2 class="text-xl sm:text-2xl font-extrabold text-darkgreen">Daily Tablet-Strip Schedule</h2>
+                <p class="text-sm text-darkgreen/80">Grouped by AI therapeutic category to prevent duplicate active salts.</p>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button
+                  onclick="switchWorkspaceTab('ai')"
+                  class="bg-sage hover:bg-secondary/40 text-darkgreen border border-primary font-bold text-sm px-4 py-2.5 rounded-xl transition"
+                >
+                  AI Categorize Rx
+                </button>
+                <button
+                  onclick="openAddStripModal()"
+                  class="bg-primary hover:bg-hovergreen text-pure font-bold text-sm px-4 py-2.5 rounded-xl transition"
+                >
+                  + Add Medicine Strip
+                </button>
+              </div>
+            </div>
+
+            <!-- Therapeutic Category Filter Pills -->
+            <div id="categoryFilterBar" class="flex items-center gap-2 overflow-x-auto pb-4 mb-2">
+              <!-- Populated by JavaScript -->
+            </div>
+
+            <!-- Dynamic Medication Strip Cards Container -->
+            <div id="medicationListContainer" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <!-- Populated by JavaScript -->
+            </div>
+          </div>
+
+          <!-- ==================== AI TABLET CATEGORIZER & DUPLICATE SALT GUARD ==================== -->
+          <section id="sectionAiCategorizer" class="bg-pure rounded-3xl p-5 sm:p-7 border-2 border-primary/60 shadow-card space-y-5">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-sage">
+              <div class="flex items-start sm:items-center gap-3.5">
+                <div class="w-12 h-12 rounded-2xl bg-sage flex items-center justify-center shrink-0">
+                  <svg class="w-6 h-6 text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
+                    <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" />
+                  </svg>
+                </div>
+                <div>
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <h2 class="text-xl sm:text-2xl font-extrabold text-darkgreen">AI Tablet Categorizer &amp; Duplicate Salt Guard</h2>
+                    <span class="bg-sage text-primary text-xs font-extrabold px-2.5 py-0.5 rounded-full border border-secondary/50">Gemini Clinical AI</span>
+                  </div>
+                  <p class="text-sm text-darkgreen/80 mt-0.5">
+                    Detects generic active molecules, assigns therapeutic categories, and blocks taking two brands of the same tablet twice.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Input + Live Demo Presets -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+              <div class="lg:col-span-6 space-y-3">
+                <label for="aiPrescriptionInput" class="block text-xs font-extrabold uppercase tracking-wider text-darkgreen">
+                  Paste Doctor's Prescription or Tablet Names
+                </label>
+                <textarea
+                  id="aiPrescriptionInput"
+                  rows="3"
+                  placeholder="e.g., Telmikind 40 1-0-0, Pan-D 1-0-0 before food, Dolo 650 1-0-1"
+                  class="w-full bg-cream border-2 border-secondary/70 focus:border-primary rounded-2xl p-3.5 text-sm font-bold text-darkgreen"
+                >Telmikind 40 1-0-0, Pan-D 1-0-0 before food, Shelcal 500 0-1-0</textarea>
+
+                <!-- One-Tap Live Demo Presets -->
+                <div class="space-y-1.5">
+                  <span class="text-[11px] font-extrabold uppercase tracking-wider text-darkgreen/75 block">Quick Demo Presets (Tap to Load &amp; Analyze):</span>
+                  <div class="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onclick="loadAiPreset('duplicate_bp')"
+                      class="bg-cream hover:bg-sage text-darkgreen border border-primary font-bold text-xs px-3 py-2 rounded-xl transition min-h-[40px]"
+                    >
+                      1. Specialist Rx (Duplicate Telmisartan Trap)
+                    </button>
+                    <button
+                      type="button"
+                      onclick="loadAiPreset('safe_fever')"
+                      class="bg-cream hover:bg-sage text-darkgreen border border-secondary/80 font-bold text-xs px-3 py-2 rounded-xl transition min-h-[40px]"
+                    >
+                      2. Fever &amp; Vitamin Rx (All Safe)
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  id="analyzeAiBtn"
+                  type="button"
+                  onclick="analyzePrescriptionWithAI()"
+                  class="w-full bg-primary hover:bg-hovergreen text-pure font-extrabold text-base py-3.5 px-5 rounded-2xl shadow-sm transition active:scale-95 flex items-center justify-center gap-2 min-h-[50px]"
+                >
+                  <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+                    <circle cx="11" cy="11" r="8" />
+                    <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                  </svg>
+                  <span id="analyzeAiBtnText">Analyze &amp; Categorize Tablets with AI</span>
+                </button>
+              </div>
+
+              <!-- Structured AI Output Panel -->
+              <div class="lg:col-span-6 bg-cream rounded-2xl p-4 sm:p-5 border border-secondary/60 flex flex-col justify-between space-y-4">
+                <div id="aiAnalysisHeader" class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-extrabold uppercase tracking-wider text-primary">AI Categorization &amp; Duplication Report</span>
+                  <span id="aiAnalysisBadge" class="bg-sage text-darkgreen text-xs font-extrabold px-2.5 py-1 rounded-lg">Ready to Scan</span>
+                </div>
+
+                <!-- Dynamic AI Results Cards -->
+                <div id="aiAnalysisResults" class="space-y-3">
+                  <div class="bg-pure rounded-2xl p-4 border border-secondary/50 text-sm text-darkgreen/85">
+                    Click <strong>"Analyze &amp; Categorize Tablets with AI"</strong> to classify each tablet into its medical category and check for duplicate salts against <strong id="aiTargetParentName">Lakshmi Devi (Amma)</strong>'s active strips.
+                  </div>
+                </div>
+
+                <!-- Action Bar after AI Analysis -->
+            <div id="aiActionFooter" class="hidden pt-2 border-t border-secondary/40 flex flex-wrap items-center justify-between gap-2">
+              <span id="aiSummaryNote" class="text-xs font-bold text-darkgreen/80">Safe tablets ready to sync.</span>
+              <button
+                type="button"
+                onclick="applySafeAiTablets()"
+                class="bg-primary hover:bg-hovergreen text-pure font-extrabold text-xs sm:text-sm px-4 py-2.5 rounded-xl transition min-h-[42px]"
+              >
+                + Add Safe Non-Duplicate Tablets to Schedule
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== HEALTH VAULT QR ==================== -->
+      <div class="grid grid-cols-1 gap-5">
+        <!-- Health Vault & Expiring 30-Min ER QR Pass -->
+        <section id="sectionVault" class="bg-pure rounded-3xl p-5 sm:p-6 border border-secondary/40 shadow-card flex flex-col justify-between space-y-4">
+          <div class="space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5">
+                <div class="w-10 h-10 rounded-xl bg-sage flex items-center justify-center shrink-0">
+                  <svg class="w-5 h-5 text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
+                    <rect x="3" y="3" width="7" height="7" />
+                    <rect x="14" y="3" width="7" height="7" />
+                    <rect x="14" y="14" width="7" height="7" />
+                    <rect x="3" y="14" width="7" height="7" />
+                  </svg>
+                </div>
+                <div>
+                  <h2 class="text-lg font-extrabold text-darkgreen">Expiring ER QR Pass</h2>
+                  <p class="text-xs text-darkgreen/75">Privacy-safe hospital handoff</p>
+                </div>
+              </div>
+              <span class="bg-cream border border-secondary/60 text-primary text-xs font-extrabold px-2.5 py-1 rounded-lg tabular-nums">
+                <span id="qrTimerText">29:59</span>
+              </span>
+            </div>
+
+            <div class="bg-cream rounded-2xl p-4 border border-secondary/50 flex items-center gap-4">
+              <svg class="w-20 h-20 text-darkgreen shrink-0" viewBox="0 0 100 100" fill="currentColor">
+                <rect x="10" y="10" width="25" height="25" rx="3" fill="none" stroke="currentColor" stroke-width="6"/>
+                <rect x="17" y="17" width="11" height="11"/>
+                <rect x="65" y="10" width="25" height="25" rx="3" fill="none" stroke="currentColor" stroke-width="6"/>
+                <rect x="72" y="17" width="11" height="11"/>
+                <rect x="10" y="65" width="25" height="25" rx="3" fill="none" stroke="currentColor" stroke-width="6"/>
+                <rect x="17" y="72" width="11" height="11"/>
+                <rect x="45" y="12" width="10" height="10"/>
+                <rect x="45" y="30" width="10" height="22"/>
+                <rect x="12" y="45" width="22" height="10"/>
+                <rect x="65" y="45" width="12" height="10"/>
+                <rect x="82" y="45" width="8" height="25"/>
+                <rect x="45" y="65" width="25" height="10"/>
+                <rect x="55" y="80" width="35" height="10"/>
+              </svg>
+              <div class="space-y-1">
+                <span class="text-xs font-extrabold text-primary uppercase">30-Min Read-Only Token</span>
+                <p class="text-xs text-darkgreen/85">Shares blood group, allergies &amp; active strips without permanent access.</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="space-y-2">
+            <button
+              type="button"
+              onclick="openFullscreenQR()"
+              class="w-full bg-primary hover:bg-hovergreen text-pure font-extrabold text-xs sm:text-sm py-3 px-4 rounded-2xl transition min-h-[44px]"
+            >
+              Enlarge QR for Doctor Scan
+            </button>
+            <button
+              id="reorderBtn"
+              type="button"
+              onclick="triggerRefillOrder()"
+              class="w-full bg-pure hover:bg-sage text-darkgreen border border-primary font-bold text-xs sm:text-sm py-2.5 px-4 rounded-2xl transition min-h-[44px]"
+            >
+              Send Low-Stock Refill List
+            </button>
+          </div>
+        </section>
+
+      </div>
+
+    </div>
+  </main>
+</div>
+
+<!-- STICKY MOBILE BOTTOM THUMB BAR (For Layout 4 on Mobile Screens) -->
+    <nav aria-label="Mobile Workspace Bar" class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-cream/95 backdrop-blur-md border-t border-secondary/50 px-2 py-2 shadow-soft">
+      <div class="grid grid-cols-3 gap-1.5 max-w-md mx-auto">
+        <button onclick="switchWorkspaceTab('overview')" class="flex flex-col items-center justify-center py-1.5 rounded-xl text-darkgreen hover:bg-sage">
+          <svg class="w-5 h-5 text-primary mb-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <rect x="3" y="3" width="7" height="7" rx="1" />
+            <rect x="14" y="3" width="7" height="7" rx="1" />
+            <rect x="14" y="14" width="7" height="7" rx="1" />
+            <rect x="3" y="14" width="7" height="7" rx="1" />
+          </svg>
+          <span class="text-[11px] font-extrabold">Workspace</span>
+        </button>
+
+        <button onclick="openElderFocusLayout(0)" class="flex flex-col items-center justify-center py-1.5 rounded-xl bg-primary text-pure shadow-sm">
+          <svg class="w-5 h-5 text-pure mb-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <circle cx="12" cy="8" r="4" />
+            <path d="M6 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2" />
+          </svg>
+          <span class="text-[11px] font-extrabold">Elder View</span>
+        </button>
+
+        <button onclick="openEmergencyModal()" class="flex flex-col items-center justify-center py-1.5 rounded-xl bg-emergency text-pure shadow-sm">
+          <svg class="w-5 h-5 text-pure mb-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+            <line x1="12" y1="9" x2="12" y2="13" />
+            <line x1="12" y1="17" x2="12.01" y2="17" />
+          </svg>
+          <span class="text-[11px] font-extrabold">SOS Help</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- LAYOUT 3: SINGLE-COLUMN FOCUS CARD WIZARD MODE (ELDER FOCUS VIEW)         -->
+  <!-- No Sidebars, No Grids, Zero Clutter — Centered max-w-lg Focus Card        -->
+  <!-- ========================================================================= -->
+  <div id="layout3ElderFocus" class="hidden min-h-screen bg-cream flex flex-col">
+
+    <!-- Minimal Distraction-Free Top Bar -->
+    <header class="bg-cream border-b border-secondary/40 px-4 py-3.5 sticky top-0 z-30">
+      <div class="max-w-lg mx-auto flex items-center justify-between gap-2">
+        <button
+          onclick="closeElderFocusLayout()"
+          class="bg-pure hover:bg-sage text-darkgreen border-2 border-primary font-extrabold px-3.5 py-2.5 rounded-xl text-xs sm:text-sm transition flex items-center gap-1.5 min-h-[44px]"
+        >
+          <span>← వెనుకకు</span>
+        </button>
+
+        <button
+          onclick="toggleTextSize()"
+          class="bg-sage text-darkgreen border border-secondary/60 font-bold px-3 py-2 rounded-xl text-xs sm:text-sm min-h-[44px]"
+        >
+          అక్షరాలు: <span id="elderTextSizeLabel">Normal</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Single-Column Centered Focus Card Container -->
+    <main class="flex-1 px-4 py-6 sm:py-8 flex flex-col justify-center">
+      <div class="max-w-lg w-full mx-auto space-y-5">
+
+        <!-- Parent Greeting Header -->
+        <div class="bg-sage rounded-3xl p-4 sm:p-5 border border-secondary/50 flex items-center justify-between">
+          <div>
+            <span class="text-xs font-extrabold text-primary block">మందుల సమయం</span>
+            <h1 id="focusParentName" class="text-xl sm:text-2xl font-extrabold text-darkgreen mt-0.5">
+              లక్ష్మీ దేవి (అమ్మ)
+            </h1>
+          </div>
+          <span id="focusStepBadge" class="bg-pure text-darkgreen border border-secondary/60 font-extrabold text-sm px-3.5 py-1.5 rounded-full tabular-nums">
+            1 / 2
+          </span>
+        </div>
+
+        <!-- THE SINGLE FOCUS WIZARD CARD -->
+        <div class="bg-pure rounded-3xl p-5 sm:p-7 shadow-soft border-2 border-primary space-y-5">
+
+          <!-- Time Slot & Remaining Strip Badge -->
+          <div class="flex items-center justify-between gap-2">
+            <span id="focusTimeSlot" class="bg-primary text-pure font-extrabold text-sm sm:text-base px-3.5 py-1.5 rounded-xl">
+              8:00 AM • ఉదయం
+            </span>
+            <span id="focusPillsLeft" class="bg-cream text-darkgreen border border-secondary/60 font-bold text-sm px-3 py-1.5 rounded-xl tabular-nums">
+              4 బిళ్ళలు ఉన్నాయి
+            </span>
+          </div>
+
+          <!-- Large Visual Tablet Strip Photo Box -->
+          <div class="bg-cream rounded-2xl p-5 border border-secondary/50 flex flex-col items-center justify-center text-center">
+            <span id="focusCategoryPill" class="bg-sage text-primary border border-secondary/50 text-xs font-extrabold px-3 py-1 rounded-full mb-2">
+              బీపీ మందు (BP)
+            </span>
+            <svg class="w-40 h-28" viewBox="0 0 140 90" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <rect x="6" y="6" width="128" height="78" rx="12" fill="#EAF2E8" stroke="#39765B" stroke-width="2.5"/>
+              <line x1="70" y1="10" x2="70" y2="80" stroke="#8EAD91" stroke-width="1.5" stroke-dasharray="4 4"/>
+              <rect x="18" y="18" width="18" height="22" rx="9" fill="#39765B"/>
+              <rect x="44" y="18" width="18" height="22" rx="9" fill="#39765B"/>
+              <rect x="78" y="18" width="18" height="22" rx="9" fill="#FFFFFF" stroke="#8EAD91" stroke-width="2"/>
+              <rect x="104" y="18" width="18" height="22" rx="9" fill="#FFFFFF" stroke="#8EAD91" stroke-width="2"/>
+              <rect x="18" y="50" width="18" height="22" rx="9" fill="#39765B"/>
+              <rect x="44" y="50" width="18" height="22" rx="9" fill="#FFFFFF" stroke="#8EAD91" stroke-width="2"/>
+              <rect x="78" y="50" width="18" height="22" rx="9" fill="#FFFFFF" stroke="#8EAD91" stroke-width="2"/>
+              <rect x="104" y="50" width="18" height="22" rx="9" fill="#FFFFFF" stroke="#8EAD91" stroke-width="2"/>
+            </svg>
+            <span class="text-sm font-extrabold text-primary mt-2">ఈ స్ట్రిప్ చూడండి</span>
+          </div>
+
+          <!-- Compact Telugu-First Dosage Instructions -->
+          <div class="text-center space-y-2">
+            <h2 id="focusMedName" class="text-2xl sm:text-3xl font-extrabold text-darkgreen">
+              Telma 40mg
+            </h2>
+            <p id="focusMedTelugu" class="text-xl sm:text-2xl font-extrabold text-primary">
+              టిఫిన్ తర్వాత 1 బిళ్ళ
+            </p>
+            <div class="inline-flex items-center gap-2 bg-sage text-primary px-3.5 py-1.5 rounded-full text-xs font-extrabold">
+              <span class="w-2 h-2 rounded-full bg-primary animate-pulse"></span>
+              <span id="focusAudioStatusText">వాయిస్ వినిపిస్తోంది...</span>
+            </div>
+          </div>
+
+          <!-- AI Tablet Strip Scanner Trigger (Minimal Telugu Label) -->
+          <div id="focusScannerPanel" class="bg-cream rounded-2xl p-4 border border-secondary/60 space-y-3">
+            <div class="flex items-center justify-between gap-3">
+              <p class="text-base font-extrabold text-darkgreen">సరైన మందేనా?</p>
+              <button
+                type="button"
+                onclick="openElderTabletScanner()"
+                class="bg-pure hover:bg-sage text-darkgreen border-2 border-primary font-extrabold text-sm sm:text-base px-4 py-3 rounded-xl transition active:scale-95 flex items-center justify-center gap-2 min-h-[48px] shrink-0"
+              >
+                <svg class="w-5 h-5 text-primary shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+                  <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                  <circle cx="12" cy="13" r="4" />
+                </svg>
+                <span>స్కాన్ చేయండి</span>
+              </button>
+            </div>
+
+            <!-- Live AI Verification Result Card (Shows after scanning) -->
+            <div id="elderScanResultBanner" class="hidden rounded-2xl p-3.5 border-2 space-y-1">
+              <div class="flex items-center justify-between gap-2">
+                <span id="elderScanVerdictBadge" class="text-xs font-extrabold px-2.5 py-0.5 rounded-lg">సరైన మందు</span>
+                <span id="elderScanCategoryTag" class="text-xs font-extrabold text-darkgreen/80">బీపీ</span>
+              </div>
+              <h4 id="elderScanDetectedTitle" class="font-extrabold text-base text-darkgreen">Telma 40mg</h4>
+              <p id="elderScanTeluguMsg" class="text-sm font-extrabold">ఇది సరైన మందు బిళ్ళే.</p>
+            </div>
+          </div>
+
+          <!-- Oversized Primary Nature Green Confirmation Button (#39765B) -->
+          <button
+            id="focusConfirmBtn"
+            onclick="confirmFocusMedicineTaken()"
+            class="w-full bg-primary hover:bg-hovergreen text-pure font-extrabold text-xl sm:text-2xl py-5 px-6 rounded-2xl shadow-soft transition active:scale-95 flex items-center justify-center gap-3 min-h-[68px]"
+          >
+            <svg class="w-8 h-8 text-pure shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
+              <polyline points="20 6 9 17 4 12" />
+            </svg>
+            <span id="focusConfirmBtnText">వేసుకున్నాను</span>
+          </button>
+
+          <!-- Wizard Step Switcher (Step Between Medicines) -->
+          <div class="pt-2 border-t border-sage flex items-center justify-between gap-3">
+            <button
+              onclick="stepFocusMedicine(-1)"
+              class="bg-cream hover:bg-sage text-darkgreen border border-secondary/60 font-extrabold px-4 py-2.5 rounded-xl text-sm transition min-h-[44px]"
+            >
+              ← ముందుది
+            </button>
+
+            <div id="focusDotsContainer" class="flex items-center gap-2">
+              <!-- Step dots populated by JS -->
+            </div>
+
+            <button
+              onclick="stepFocusMedicine(1)"
+              class="bg-cream hover:bg-sage text-darkgreen border border-secondary/60 font-extrabold px-4 py-2.5 rounded-xl text-sm transition min-h-[44px]"
+            >
+              తర్వాతిది →
+            </button>
+          </div>
+
+        </div>
+
+        <!-- Full-Width Emergency Red Panic Trigger (#B42318) -->
+        <button
+          onclick="triggerElderPanicFromFocus()"
+          class="w-full bg-emergency hover:opacity-95 text-pure font-extrabold text-lg sm:text-xl py-4.5 px-6 rounded-2xl shadow-soft transition active:scale-95 flex items-center justify-center gap-3 min-h-[62px]"
+        >
+          <svg class="w-7 h-7 text-pure shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+            <line x1="12" y1="9" x2="12" y2="13" />
+            <line x1="12" y1="17" x2="12.01" y2="17" />
+          </svg>
+          <span>సహాయం కావాలి</span>
+        </button>
+
+      </div>
+    </main>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- MODALS: ADD MEDICINE STRIP / EMERGENCY SOS / FULLSCREEN ER QR             -->
+  <!-- ========================================================================= -->
+
+  <!-- Add Medicine Strip Modal -->
+  <div id="addStripModal" class="hidden fixed inset-0 z-50 bg-darkgreen/65 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-pure rounded-3xl max-w-md w-full p-6 shadow-2xl border-2 border-primary space-y-4 my-auto">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-xl font-extrabold text-darkgreen">Add Tablet Strip</h3>
+          <p class="text-xs font-bold text-primary">AI auto-categorizes &amp; blocks duplicate salts</p>
+        </div>
+        <button onclick="closeAddStripModal()" class="text-darkgreen font-extrabold text-lg px-2.5 py-1 rounded-xl hover:bg-sage">✕</button>
+      </div>
+
+      <!-- Quick Sample Chips for Fast Live Demo -->
+      <div class="space-y-1">
+        <span class="text-[11px] font-extrabold uppercase text-darkgreen/75 block">Quick Test Tap:</span>
+        <div class="flex flex-wrap gap-1.5">
+          <button
+            type="button"
+            onclick="fillAddStripSample('Telmikind 40')"
+            class="bg-cream hover:bg-sage text-emergency border border-emergency/50 font-bold text-xs px-2.5 py-1.5 rounded-xl transition"
+          >
+            Telmikind 40 (Duplicate Trap)
+          </button>
+          <button
+            type="button"
+            onclick="fillAddStripSample('Pan-D')"
+            class="bg-cream hover:bg-sage text-darkgreen border border-secondary/70 font-bold text-xs px-2.5 py-1.5 rounded-xl transition"
+          >
+            Pan-D (Gastro)
+          </button>
+          <button
+            type="button"
+            onclick="fillAddStripSample('Dolo 650')"
+            class="bg-cream hover:bg-sage text-darkgreen border border-secondary/70 font-bold text-xs px-2.5 py-1.5 rounded-xl transition"
+          >
+            Dolo 650 (Fever)
+          </button>
+        </div>
+      </div>
+
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-extrabold uppercase text-darkgreen mb-1">Medicine Name</label>
+          <div class="flex gap-2">
+            <input
+              id="newMedName"
+              type="text"
+              oninput="handleAddStripNameInput()"
+              placeholder="e.g., Telmikind 40, Pan-D, Dolo 650"
+              class="flex-1 bg-cream border border-secondary/70 focus:border-primary rounded-xl px-3.5 py-2.5 text-sm font-bold text-darkgreen"
+            />
+            <button
+              type="button"
+              id="modalAiClassifyBtn"
+              onclick="runModalAiCategorizer(true)"
+              class="bg-sage hover:bg-secondary/40 text-darkgreen border border-primary font-extrabold text-xs px-3 py-2.5 rounded-xl transition shrink-0"
+            >
+              AI Detect
+            </button>
+          </div>
+        </div>
+
+        <!-- Live AI Auto-Categorization & Duplicate Salt Status Card -->
+        <div id="modalAiStatusBox" class="bg-sage rounded-2xl p-3.5 border border-secondary/60 space-y-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <span id="modalAiCategoryBadge" class="bg-pure text-primary border border-secondary/50 text-xs font-extrabold px-2.5 py-0.5 rounded-lg">
+              Category: Auto-Detecting...
+            </span>
+            <span id="modalAiSaltText" class="text-xs font-bold text-darkgreen/85">Type a medicine name</span>
+          </div>
+          <p id="modalAiWarningText" class="hidden text-xs font-extrabold text-emergency pt-1"></p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-xs font-extrabold uppercase text-darkgreen mb-1">AI Category</label>
+            <input id="newMedCategory" type="text" placeholder="Auto-filled by AI" class="w-full bg-cream border border-secondary/70 rounded-xl px-3.5 py-2.5 text-sm font-bold text-primary" />
+          </div>
+          <div>
+            <label class="block text-xs font-extrabold uppercase text-darkgreen mb-1">Time Slot</label>
+            <select id="newMedTime" class="w-full bg-cream border border-secondary/70 rounded-xl px-3.5 py-2.5 text-sm font-bold text-darkgreen">
+              <option value="08:00 AM • Morning">08:00 AM • Morning</option>
+              <option value="01:30 PM • Afternoon">01:30 PM • Afternoon</option>
+              <option value="09:00 PM • Night">09:00 PM • Night</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-extrabold uppercase text-darkgreen mb-1">English Dosage Instruction</label>
+          <input id="newMedEnglish" type="text" placeholder="Auto-filled by AI" class="w-full bg-cream border border-secondary/70 rounded-xl px-3.5 py-2.5 text-sm font-bold text-darkgreen" />
+        </div>
+        <div>
+          <label class="block text-xs font-extrabold uppercase text-darkgreen mb-1">Telugu Instruction (Auto-Translated)</label>
+          <input id="newMedTelugu" type="text" placeholder="Auto-filled by AI" class="w-full bg-cream border border-secondary/70 rounded-xl px-3.5 py-2.5 text-sm font-bold text-darkgreen" />
+        </div>
+      </div>
+
+      <div id="modalActionButtons" class="space-y-2 pt-1">
+        <button id="saveStripPrimaryBtn" onclick="saveNewMedicineStrip(false)" class="w-full bg-primary hover:bg-hovergreen text-pure font-extrabold py-3.5 rounded-2xl text-base transition">
+          Save Categorized Strip &amp; Sync
+        </button>
+        <button id="replaceStripModalBtn" onclick="saveNewMedicineStrip(true)" class="hidden w-full bg-pure hover:bg-sage text-darkgreen border-2 border-primary font-extrabold py-3 rounded-2xl text-sm transition">
+          Replace Existing Duplicate Strip Instead
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Fullscreen ER Doctor QR Modal -->
+  <div id="qrFullscreenModal" class="hidden fixed inset-0 z-50 bg-darkgreen/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-pure rounded-3xl max-w-sm w-full p-6 text-center shadow-2xl border-2 border-primary space-y-4">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-extrabold uppercase bg-sage text-primary px-3 py-1 rounded-full">ER Doctor Scan Pass</span>
+        <button onclick="closeFullscreenQR()" class="text-darkgreen font-extrabold text-lg px-2.5 py-1 rounded-xl hover:bg-sage">✕</button>
+      </div>
+
+      <h3 id="qrModalPatientName" class="text-xl font-extrabold text-darkgreen">Lakshmi Devi (68 • O+ve)</h3>
+      <p id="qrModalAllergies" class="text-xs font-bold text-emergency">Allergies: Penicillin, Ibuprofen</p>
+
+      <div class="bg-cream p-5 rounded-2xl border-2 border-primary inline-block mx-auto">
+        <svg class="w-44 h-44 text-darkgreen" viewBox="0 0 100 100" fill="currentColor">
+          <rect x="10" y="10" width="25" height="25" rx="3" fill="none" stroke="currentColor" stroke-width="6"/>
+          <rect x="17" y="17" width="11" height="11"/>
+          <rect x="65" y="10" width="25" height="25" rx="3" fill="none" stroke="currentColor" stroke-width="6"/>
+          <rect x="72" y="17" width="11" height="11"/>
+          <rect x="10" y="65" width="25" height="25" rx="3" fill="none" stroke="currentColor" stroke-width="6"/>
+          <rect x="17" y="72" width="11" height="11"/>
+          <rect x="45" y="12" width="10" height="10"/>
+          <rect x="45" y="30" width="10" height="22"/>
+          <rect x="12" y="45" width="22" height="10"/>
+          <rect x="65" y="45" width="12" height="10"/>
+          <rect x="82" y="45" width="8" height="25"/>
+          <rect x="45" y="65" width="25" height="10"/>
+          <rect x="55" y="80" width="35" height="10"/>
+        </svg>
+      </div>
+
+      <p class="text-sm font-bold text-darkgreen">
+        Auto-expires in <span id="qrModalTimerText" class="text-primary font-extrabold tabular-nums">29:59</span>
+      </p>
+      <button onclick="closeFullscreenQR()" class="w-full bg-primary text-pure font-bold py-3.5 rounded-2xl text-base">
+        Done
+      </button>
+    </div>
+  </div>
+
+  <!-- Elder AI Tablet Strip Scanner Modal -->
+  <div id="elderScannerModal" class="hidden fixed inset-0 z-50 bg-darkgreen/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-pure rounded-3xl max-w-md w-full p-5 sm:p-6 shadow-2xl border-2 border-primary space-y-4 my-auto">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <span class="text-xs font-extrabold uppercase tracking-wider text-primary block">AI Strip Scanner</span>
+          <h3 class="text-xl font-extrabold text-darkgreen">టాబ్లెట్ స్ట్రిప్ స్కాన్ చేయండి</h3>
+        </div>
+        <button onclick="closeElderTabletScanner()" class="text-darkgreen font-extrabold text-lg px-3 py-1.5 rounded-xl hover:bg-sage">✕</button>
+      </div>
+
+      <!-- Target Medicine Reminder Pill -->
+      <div class="bg-sage rounded-2xl p-3 border border-secondary/50 flex items-center justify-between gap-2">
+        <span class="text-xs font-bold text-darkgreen">Scheduled Now:</span>
+        <span id="scannerTargetMedName" class="text-xs sm:text-sm font-extrabold text-primary">Telma 40mg (Blood Pressure)</span>
+      </div>
+
+      <!-- Live Camera / Preview Viewport -->
+      <div class="relative bg-cream rounded-2xl border-2 border-primary/60 overflow-hidden aspect-[4/3] flex flex-col items-center justify-center">
+        <video id="elderCameraVideo" autoplay playsinline muted class="hidden w-full h-full object-cover"></video>
+        <img id="elderUploadedPreview" alt="Scanned tablet strip" class="hidden w-full h-full object-contain bg-cream" />
+        <canvas id="elderCaptureCanvas" class="hidden"></canvas>
+
+        <!-- Placeholder / Viewfinder Guide when camera isn't active yet -->
+        <div id="elderScannerPlaceholder" class="p-5 text-center space-y-2">
+          <div class="w-14 h-14 rounded-2xl bg-sage text-primary mx-auto flex items-center justify-center">
+            <svg class="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2" />
+              <rect x="7" y="8" width="10" height="8" rx="2" />
+            </svg>
+          </div>
+          <p class="text-sm font-extrabold text-darkgreen">Hold Tablet Strip in Front of Camera</p>
+          <p class="text-xs text-darkgreen/80">Or upload a photo / tap a quick sample below for live table demo.</p>
+        </div>
+
+        <!-- Viewfinder Frame Overlay -->
+        <div class="pointer-events-none absolute inset-4 border-2 border-dashed border-primary/70 rounded-xl"></div>
+      </div>
+
+      <!-- Camera & File Upload Controls -->
+      <div class="grid grid-cols-2 gap-2.5">
+        <button
+          type="button"
+          id="startCameraBtn"
+          onclick="startElderCamera()"
+          class="bg-primary hover:bg-hovergreen text-pure font-extrabold text-xs sm:text-sm py-3 px-3 rounded-xl transition flex items-center justify-center gap-1.5 min-h-[46px]"
+        >
+          <span>Start Camera</span>
+        </button>
+
+        <label class="bg-pure hover:bg-sage text-darkgreen border-2 border-primary font-extrabold text-xs sm:text-sm py-3 px-3 rounded-xl transition flex items-center justify-center gap-1.5 min-h-[46px] cursor-pointer text-center">
+          <span>Upload Photo</span>
+          <input type="file" accept="image/*" capture="environment" onchange="handleElderStripFileUpload(event)" class="hidden" />
+        </label>
+      </div>
+
+      <button
+        type="button"
+        id="captureAnalyzeBtn"
+        onclick="captureAndAnalyzeCameraFrame()"
+        class="hidden w-full bg-primary hover:bg-hovergreen text-pure font-extrabold text-base py-3.5 rounded-2xl shadow-sm transition min-h-[50px]"
+      >
+        Capture &amp; Verify With AI
+      </button>
+
+      <!-- Instant Hackathon Table-Demo Sample Strips -->
+      <div class="pt-2 border-t border-sage space-y-2">
+        <span class="text-[11px] font-extrabold uppercase tracking-wider text-darkgreen/75 block">Instant Demo Scan Samples (Zero-Delay Test):</span>
+        <div class="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onclick="runSimulatedStripScan('MATCH')"
+            class="bg-sage hover:bg-secondary/40 text-darkgreen border border-primary font-extrabold text-xs py-2.5 px-3 rounded-xl transition min-h-[44px]"
+          >
+            Scan Correct Strip (Match ✓)
+          </button>
+          <button
+            type="button"
+            onclick="runSimulatedStripScan('WRONG')"
+            class="bg-cream hover:bg-sage text-emergency border border-emergency font-extrabold text-xs py-2.5 px-3 rounded-xl transition min-h-[44px]"
+          >
+            Scan Wrong Strip (Alert ✕)
+          </button>
+        </div>
+      </div>
+
+      <!-- Modal Status / Loading Indicator -->
+      <div id="elderModalScanFeedback" class="hidden rounded-2xl p-3.5 border-2 text-sm font-bold"></div>
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- INTERACTIVE STATE ENGINE (SYNCS LAYOUT 4 & LAYOUT 3 IN REAL TIME)         -->
+  <!-- ========================================================================= -->
+  <script>
+    const patientsDB = {
+      amma: {
+        id: "amma",
+        fullName: "Lakshmi Devi (Amma, 68)",
+        shortName: "Lakshmi Devi (Amma)",
+        age: 68,
+        bloodGroup: "O+ve",
+        conditions: "BP & Sugar",
+        allergies: ["Penicillin", "Ibuprofen"],
+        medications: [
+          {
+            id: "med_1",
+            name: "Telma 40mg (Blood Pressure)",
+            genericSalt: "Telmisartan 40mg",
+            category: "Blood Pressure",
+            timeSlot: "08:00 AM • Morning",
+            englishNote: "Take 1 tablet after breakfast with warm water.",
+            teluguNote: "టిఫిన్ తర్వాత 1 బిళ్ళ వేసుకోండి",
+            remainingTablets: 4,
+            status: "PENDING",
+            takenAt: ""
+          },
+          {
+            id: "med_2",
+            name: "Glycomet 500mg (Diabetes)",
+            genericSalt: "Metformin 500mg",
+            category: "Diabetes",
+            timeSlot: "09:00 PM • Night",
+            englishNote: "Take 1 tablet after dinner.",
+            teluguNote: "రాత్రి భోజనం తర్వాత 1 బిళ్ళ వేసుకోండి",
+            remainingTablets: 12,
+            status: "TAKEN",
+            takenAt: "08:15 AM"
+          }
+        ]
+      },
+      nanna: {
+        id: "nanna",
+        fullName: "Ramesh Rao (Nanna, 72)",
+        shortName: "Ramesh Rao (Nanna)",
+        age: 72,
+        bloodGroup: "A+ve",
+        conditions: "Cardiac Care",
+        allergies: ["Sulfa Drugs"],
+        medications: [
+          {
+            id: "med_3",
+            name: "Ecosprin 75mg (Cardiac)",
+            genericSalt: "Aspirin 75mg",
+            category: "Cardiac",
+            timeSlot: "01:30 PM • Afternoon",
+            englishNote: "Take 1 tablet after lunch.",
+            teluguNote: "మధ్యాహ్నం భోజనం తర్వాత 1 బిళ్ళ వేసుకోండి",
+            remainingTablets: 10,
+            status: "TAKEN",
+            takenAt: "01:35 PM"
+          },
+          {
+            id: "med_4",
+            name: "Atorva 10mg (Cholesterol)",
+            genericSalt: "Atorvastatin 10mg",
+            category: "Cardiac",
+            timeSlot: "09:00 PM • Night",
+            englishNote: "Take 1 tablet before sleep.",
+            teluguNote: "పడుకునే ముందు 1 బిళ్ళ వేసుకోండి",
+            remainingTablets: 3,
+            status: "PENDING",
+            takenAt: ""
+          }
+        ]
+      }
+    };
+
+    let persistPatientHandler = null;
+
+    function persistPatients(patientKey = activePatientKey) {
+      const patient = patientsDB[patientKey];
+      if (!patient || typeof persistPatientHandler !== "function") {
+        return Promise.reject(new Error("Patient data storage is not ready. Please sign in again."));
+      }
+      return persistPatientHandler(patient, false);
+    }
+
+    function showPersistenceError(error) {
+      const banner = document.getElementById("workspaceAlertBanner");
+      const title = document.getElementById("workspaceAlertTitle");
+      const description = document.getElementById("workspaceAlertDesc");
+      if (title) title.textContent = "Could not save your changes";
+      if (description) description.textContent = error?.message || "Please check your connection and try again.";
+      banner?.classList.remove("hidden");
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? "").replace(/[&<>"']/g, (character) => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+      })[character]);
+    }
+
+    let activePatientKey = "amma";
+    let activeCategoryFilter = "ALL";
+    let focusMedIndex = 0;
+    let modalDetectedSalt = "";
+    let modalDuplicateMedId = null;
+    let activeTeluguAudio = null;
+    let elderCameraStream = null;
+
+    window.CareLoop = {
+      getPatients: () => patientsDB,
+      selectPatient: (key) => selectParent(key),
+      setPersistenceHandler: (handler) => {
+        persistPatientHandler = handler;
+      },
+      hydratePatients: (patients) => {
+        Object.keys(patientsDB).forEach((key) => delete patientsDB[key]);
+        patients.forEach((patient) => {
+          patientsDB[patient.id] = patient;
+        });
+        activePatientKey = Object.keys(patientsDB)[0] || "";
+        renderWorkspace();
+      },
+      addPatient: async (patient, invitePassword) => {
+        if (patientsDB[patient.id]) {
+          throw new Error("This patient profile already exists.");
+        }
+        if (typeof persistPatientHandler !== "function") {
+          throw new Error("Patient data storage is not ready. Please try again.");
+        }
+        await persistPatientHandler(patient, true, invitePassword);
+        patientsDB[patient.id] = patient;
+        if (!activePatientKey) activePatientKey = patient.id;
+        renderWorkspace();
+      }
+    };
+
+    // 1. TOP-BAR & SIDEBAR NAVIGATION CONTROLS
+    function toggleTextSize() {
+      const isLarge = document.documentElement.classList.toggle("large-text");
+      const label1 = document.getElementById("textSizeLabel");
+      const label2 = document.getElementById("elderTextSizeLabel");
+      if (label1) label1.textContent = isLarge ? "Large" : "Normal";
+      if (label2) label2.textContent = isLarge ? "Large" : "Normal";
+    }
+
+    function selectParent(key) {
+      if (!patientsDB[key]) return;
+      activePatientKey = key;
+      activeCategoryFilter = "ALL";
+      focusMedIndex = 0;
+      const selectEl = document.getElementById("patientSelect");
+      if (selectEl) selectEl.value = key;
+      renderWorkspace();
+    }
+
+    function selectParentAndOverview(key) {
+      selectParent(key);
+      switchWorkspaceTab("overview");
+    }
+
+    function renderPatientNavigation() {
+      const navList = document.getElementById("patientNavList");
+      if (!navList) return;
+
+      const entries = Object.entries(patientsDB);
+      if (!entries.length) {
+        const emptyState = document.createElement("p");
+        emptyState.className = "px-4 py-3 text-xs font-semibold text-sage/80";
+        emptyState.textContent = "No patients added yet";
+        navList.replaceChildren(emptyState);
+        return;
+      }
+
+      navList.replaceChildren(...entries.map(([key, patient]) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = key === activePatientKey
+          ? "w-full flex items-center justify-between px-4 py-3 rounded-2xl font-bold text-sm bg-pure text-darkgreen shadow-sm transition text-left"
+          : "w-full flex items-center justify-between px-4 py-3 rounded-2xl font-bold text-sm text-pure hover:bg-hovergreen transition text-left";
+        button.setAttribute("aria-pressed", String(key === activePatientKey));
+        button.addEventListener("click", () => selectParentAndOverview(key));
+
+        const patientLabel = document.createElement("span");
+        patientLabel.className = "flex items-center gap-3 min-w-0";
+        patientLabel.innerHTML = '<svg class="w-5 h-5 text-sage shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="8" r="4"></circle><path d="M6 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"></path></svg><span class="truncate"></span>';
+        const name = patientLabel.querySelector("span");
+        const patientName = patient.shortName || patient.fullName || patient.username || "Patient";
+        name.textContent = `${patientName}'s Schedule`;
+
+        const medications = Array.isArray(patient.medications) ? patient.medications : [];
+        const takenCount = medications.filter((medication) => medication.status === "TAKEN").length;
+        const count = document.createElement("span");
+        count.className = "bg-hovergreen text-sage text-xs font-extrabold px-2 py-0.5 rounded-lg tabular-nums shrink-0";
+        count.textContent = `${takenCount}/${medications.length}`;
+
+        button.append(patientLabel, count);
+        return button;
+      }));
+    }
+
+    function switchWorkspaceTab(tab) {
+      const sectionMap = {
+        overview: "sectionOverview",
+        ai: "sectionAiCategorizer",
+        vault: "sectionVault"
+      };
+      const targetId = sectionMap[tab] || "sectionOverview";
+      const el = document.getElementById(targetId);
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    }
+
+    // 2. RENDER LAYOUT 4 CLINICAL WORKSPACE
+    function renderWorkspace() {
+      renderPatientNavigation();
+      const patient = patientsDB[activePatientKey];
+      if (!patient) return;
+      const meds = patient.medications;
+
+      const selectEl = document.getElementById("patientSelect");
+      if (selectEl) {
+        selectEl.replaceChildren(...Object.entries(patientsDB).map(([key, item]) => {
+          const option = document.createElement("option");
+          option.value = key;
+          option.textContent = item.fullName;
+          return option;
+        }));
+        selectEl.value = activePatientKey;
+      }
+
+      // Update hero banner & overview stats
+      const takenCount = meds.filter((m) => m.status === "TAKEN").length;
+      const pct = meds.length ? Math.round((takenCount / meds.length) * 100) : 0;
+
+      const headingEl = document.getElementById("workspaceHeading");
+      const statEl = document.getElementById("workspaceAdherenceStat");
+      const allergiesEl = document.getElementById("overviewAllergies");
+      const bloodEl = document.getElementById("overviewBlood");
+      const aiTargetEl = document.getElementById("aiTargetParentName");
+
+      if (headingEl) headingEl.textContent = `${patient.fullName} — Care Overview`;
+      if (statEl) statEl.textContent = `${takenCount} of ${meds.length} Taken (${pct}%)`;
+      if (allergiesEl) allergiesEl.textContent = patient.allergies.join(", ") || "None Recorded";
+      if (bloodEl) bloodEl.textContent = `Blood: ${patient.bloodGroup} • ${patient.conditions}`;
+      if (aiTargetEl) aiTargetEl.textContent = patient.shortName;
+
+      // Lowest strip count for refill card
+      const lowestMed = [...meds].sort((a, b) => a.remainingTablets - b.remainingTablets)[0];
+      const refillTitle = document.getElementById("overviewRefillTitle");
+      const refillSub = document.getElementById("overviewRefillSub");
+      if (lowestMed && refillTitle && refillSub) {
+        refillTitle.textContent = `${lowestMed.remainingTablets} Tablets Remaining`;
+        refillTitle.className = lowestMed.remainingTablets <= 3
+          ? "text-xl font-extrabold text-emergency mt-1 tabular-nums"
+          : "text-xl font-extrabold text-darkgreen mt-1 tabular-nums";
+        refillSub.textContent = `${lowestMed.name} • ${lowestMed.remainingTablets <= 3 ? "Low Stock! Reorder today" : "Stock monitored"}`;
+      } else if (refillTitle && refillSub) {
+        refillTitle.textContent = "No scheduled medicine";
+        refillSub.textContent = "Add a medicine strip to start tracking.";
+      }
+
+      // Render Category Filter Pills
+      const filterBar = document.getElementById("categoryFilterBar");
+      if (filterBar) {
+        const categories = ["ALL", ...new Set(meds.map((m) => m.category || "General Care"))];
+        filterBar.innerHTML = categories
+          .map((cat) => {
+            const isActive = activeCategoryFilter === cat;
+            return `<button type="button" onclick="setCategoryFilter('${cat}')" class="px-3.5 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition ${
+              isActive
+                ? "bg-primary text-pure shadow-sm"
+                : "bg-cream text-darkgreen border border-secondary/60 hover:bg-sage"
+            }">${cat === "ALL" ? `All Tablets (${meds.length})` : escapeHtml(cat)}</button>`;
+          })
+          .join("");
+      }
+
+      // Render Medication Cards
+      const listContainer = document.getElementById("medicationListContainer");
+      if (listContainer) {
+        const filtered = activeCategoryFilter === "ALL"
+          ? meds
+          : meds.filter((m) => (m.category || "General Care") === activeCategoryFilter);
+
+        listContainer.innerHTML = filtered
+          .map((med) => {
+            const realIndex = meds.findIndex((item) => item.id === med.id);
+            const isTaken = med.status === "TAKEN";
+            const isLow = med.remainingTablets <= 3;
+
+            return `
+              <div class="bg-cream rounded-2xl p-4 sm:p-5 border ${isTaken ? "border-secondary/60" : "border-primary/60"} flex flex-col justify-between gap-4">
+                <div class="space-y-2">
+                  <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <span class="bg-sage text-primary border border-secondary/50 text-xs font-extrabold px-2.5 py-1 rounded-lg">
+                      ${escapeHtml(med.category || "General Care")}
+                    </span>
+                    <span class="text-xs font-extrabold px-2.5 py-1 rounded-lg tabular-nums ${
+                      isLow ? "bg-emergency text-pure" : "bg-pure text-darkgreen border border-secondary/50"
+                    }">
+                      ${escapeHtml(med.remainingTablets)} left${isLow ? " • Low" : ""}
+                    </span>
+                  </div>
+
+                  <h3 class="text-lg font-extrabold text-darkgreen">${escapeHtml(med.name)}</h3>
+                  <p class="text-xs font-bold text-primary">${escapeHtml(med.timeSlot)} • Salt: ${escapeHtml(med.genericSalt || med.name)}</p>
+                  <p class="text-xs text-darkgreen/85">${escapeHtml(med.englishNote)}</p>
+                  <p class="text-xs font-extrabold text-primary">${escapeHtml(med.teluguNote)}</p>
+                </div>
+
+                <div class="pt-3 border-t border-secondary/40 flex items-center justify-between gap-2">
+                  ${
+                    isTaken
+                      ? `<span class="text-xs font-extrabold text-primary bg-sage px-3 py-2 rounded-xl">✓ Taken at ${escapeHtml(med.takenAt || "08:05 AM")}</span>`
+                      : `<button type="button" onclick="markMedicineTakenFromWorkspace('${med.id}')" class="bg-primary hover:bg-hovergreen text-pure font-extrabold text-xs px-3.5 py-2 rounded-xl transition">Mark Taken</button>`
+                  }
+                  <button type="button" onclick="openElderFocusLayout(${realIndex})" class="text-xs font-extrabold text-darkgreen hover:text-primary underline px-2 py-2">
+                    Open in Elder View →
+                  </button>
+                </div>
+              </div>`;
+          })
+          .join("");
+      }
+    }
+
+    function setCategoryFilter(cat) {
+      activeCategoryFilter = cat;
+      renderWorkspace();
+    }
+
+    async function markMedicineTakenFromWorkspace(medId) {
+      const patient = patientsDB[activePatientKey];
+      const med = patient.medications.find((m) => m.id === medId);
+      if (!med || med.status === "TAKEN") return;
+      const previousStatus = med.status;
+      const previousTakenAt = med.takenAt;
+      const previousRemainingTablets = med.remainingTablets;
+      med.status = "TAKEN";
+      med.takenAt = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      if (med.remainingTablets > 0) {
+        med.remainingTablets -= 1;
+      }
+      try {
+        await persistPatients();
+      } catch (error) {
+        med.status = previousStatus;
+        med.takenAt = previousTakenAt;
+        med.remainingTablets = previousRemainingTablets;
+        showPersistenceError(error);
+        return;
+      }
+      renderWorkspace();
+    }
+
+    function openElderFocusLayout(medIndex = 0) {
+      focusMedIndex = typeof medIndex === "number" ? medIndex : 0;
+      document.getElementById("layout4Workspace").classList.add("hidden");
+      document.getElementById("layout3ElderFocus").classList.remove("hidden");
+      window.scrollTo({ top: 0, behavior: "instant" });
+      renderElderFocusCard();
+    }
+
+    function getTeluguCategoryLabel(cat) {
+      const map = {
+        "Blood Pressure": "బీపీ మందు",
+        "Diabetes": "షుగర్ మందు",
+        "Cardiac": "గుండె మందు",
+        "Gastro / Acidity": "గ్యాస్ మందు",
+        "Pain / Fever": "జ్వరం / నొప్పి",
+        "Supplements": "విటమిన్ మందు"
+      };
+      return map[cat] || "సాధారణ మందు";
+    }
+
+    function getTeluguTimeSlotLabel(slot) {
+      if (slot.includes("Morning")) return "8:00 AM • ఉదయం";
+      if (slot.includes("Afternoon")) return "1:30 PM • మధ్యాహ్నం";
+      if (slot.includes("Night")) return "9:00 PM • రాత్రి";
+      return slot;
+    }
+
+    function renderElderFocusCard() {
+      const patient = patientsDB[activePatientKey];
+      const meds = patient.medications;
+      if (!meds.length) {
+        document.getElementById("focusScannerPanel").classList.add("hidden");
+        document.getElementById("focusParentName").textContent = patient.fullName;
+        document.getElementById("focusStepBadge").textContent = "0 / 0";
+        document.getElementById("focusTimeSlot").textContent = "No scheduled medicines";
+        document.getElementById("focusPillsLeft").textContent = "0";
+        document.getElementById("focusCategoryPill").textContent = "Please ask your care guide to add your medicine.";
+        document.getElementById("focusMedName").textContent = "No medicines scheduled";
+        document.getElementById("focusMedTelugu").textContent = "Your care guide can add your medicine schedule.";
+        document.getElementById("focusDotsContainer").replaceChildren();
+        document.getElementById("focusConfirmBtn").disabled = true;
+        document.getElementById("focusConfirmBtnText").textContent = "No medicine scheduled";
+        return;
+      }
+      document.getElementById("focusScannerPanel").classList.remove("hidden");
+      document.getElementById("focusConfirmBtn").disabled = false;
+      if (focusMedIndex >= meds.length) focusMedIndex = 0;
+      if (focusMedIndex < 0) focusMedIndex = meds.length - 1;
+
+      const med = meds[focusMedIndex];
+
+      // Reset inline scan banner when stepping to a different medicine
+      const scanBanner = document.getElementById("elderScanResultBanner");
+      if (scanBanner) scanBanner.classList.add("hidden");
+
+      const teluguName = patient.teluguName || (activePatientKey === "amma" ? "లక్ష్మీ దేవి (అమ్మ)" : activePatientKey === "nanna" ? "రమేష్ రావు (నాన్న)" : patient.fullName);
+      document.getElementById("focusParentName").textContent = teluguName;
+      document.getElementById("focusStepBadge").textContent = `${focusMedIndex + 1} / ${meds.length}`;
+      document.getElementById("focusTimeSlot").textContent = getTeluguTimeSlotLabel(med.timeSlot);
+      document.getElementById("focusPillsLeft").textContent = `${med.remainingTablets} బిళ్ళలు`;
+      document.getElementById("focusCategoryPill").textContent = getTeluguCategoryLabel(med.category);
+      document.getElementById("focusMedName").textContent = med.name.split("(")[0].trim();
+      document.getElementById("focusMedTelugu").textContent = med.teluguNote;
+
+      // Update Confirm Button State
+      const confirmBtn = document.getElementById("focusConfirmBtn");
+      const confirmText = document.getElementById("focusConfirmBtnText");
+      if (med.status === "TAKEN") {
+        confirmBtn.className = "w-full bg-sage text-darkgreen border-2 border-primary font-extrabold text-xl sm:text-2xl py-5 px-6 rounded-2xl transition flex items-center justify-center gap-3 min-h-[68px]";
+        confirmText.textContent = `వేసుకున్నారు ✓`;
+      } else {
+        confirmBtn.className = "w-full bg-primary hover:bg-hovergreen text-pure font-extrabold text-xl sm:text-2xl py-5 px-6 rounded-2xl shadow-soft transition active:scale-95 flex items-center justify-center gap-3 min-h-[68px]";
+        confirmText.textContent = "వేసుకున్నాను";
+      }
+
+      // Render Step Dots
+      const dotsContainer = document.getElementById("focusDotsContainer");
+      if (dotsContainer) {
+        dotsContainer.innerHTML = meds
+          .map((_, idx) =>
+            `<span class="w-2.5 h-2.5 rounded-full ${idx === focusMedIndex ? "bg-primary scale-125" : "bg-secondary/50"}"></span>`
+          )
+          .join("");
+      }
+
+      // Automatically play concise Telugu voice guidance
+      const statusEl = document.getElementById("focusAudioStatusText");
+      const pureTeluguInstruction = `${med.teluguNote}. వేసుకున్నాక ఆకుపచ్చ బటన్ నొక్కండి.`;
+      playPureTeluguSpeech(pureTeluguInstruction, statusEl);
+    }
+
+    function closeElderFocusLayout() {
+      stopAllTeluguVoice();
+      stopElderCamera();
+      document.getElementById("layout3ElderFocus").classList.add("hidden");
+      document.getElementById("layout4Workspace").classList.remove("hidden");
+      window.scrollTo({ top: 0, behavior: "instant" });
+      renderWorkspace();
+    }
+
+    // 4. ELDER AI TABLET STRIP SCANNER (Camera + Photo + Instant Demo Samples)
+    function openElderTabletScanner() {
+      const med = patientsDB[activePatientKey].medications[focusMedIndex];
+      if (!med) return;
+      document.getElementById("scannerTargetMedName").textContent = med.name;
+      document.getElementById("elderModalScanFeedback").classList.add("hidden");
+      document.getElementById("elderUploadedPreview").classList.add("hidden");
+      document.getElementById("elderScannerPlaceholder").classList.remove("hidden");
+      document.getElementById("captureAnalyzeBtn").classList.add("hidden");
+      document.getElementById("elderScannerModal").classList.remove("hidden");
+    }
+
+    function closeElderTabletScanner() {
+      stopElderCamera();
+      document.getElementById("elderScannerModal").classList.add("hidden");
+    }
+
+    function stopElderCamera() {
+      if (elderCameraStream) {
+        elderCameraStream.getTracks().forEach((track) => track.stop());
+        elderCameraStream = null;
+      }
+      const videoEl = document.getElementById("elderCameraVideo");
+      if (videoEl) {
+        videoEl.srcObject = null;
+        videoEl.classList.add("hidden");
+      }
+    }
+
+    async function startElderCamera() {
+      const feedbackEl = document.getElementById("elderModalScanFeedback");
+      try {
+        stopElderCamera();
+        elderCameraStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: "environment" },
+          audio: false
+        });
+        const videoEl = document.getElementById("elderCameraVideo");
+        videoEl.srcObject = elderCameraStream;
+        videoEl.classList.remove("hidden");
+        document.getElementById("elderUploadedPreview").classList.add("hidden");
+        document.getElementById("elderScannerPlaceholder").classList.add("hidden");
+        document.getElementById("captureAnalyzeBtn").classList.remove("hidden");
+        feedbackEl.classList.add("hidden");
+      } catch (err) {
+        feedbackEl.className = "rounded-2xl p-3.5 border border-primary bg-sage text-darkgreen text-xs font-bold";
+        feedbackEl.textContent = "Camera permission unavailable on this browser. Use 'Upload Photo' or tap one of the Instant Demo Scan Samples below.";
+        feedbackEl.classList.remove("hidden");
+      }
+    }
+
+    function captureAndAnalyzeCameraFrame() {
+      const videoEl = document.getElementById("elderCameraVideo");
+      const canvasEl = document.getElementById("elderCaptureCanvas");
+      if (!videoEl || !videoEl.videoWidth) return;
+
+      canvasEl.width = videoEl.videoWidth;
+      canvasEl.height = videoEl.videoHeight;
+      const ctx = canvasEl.getContext("2d");
+      ctx.drawImage(videoEl, 0, 0, canvasEl.width, canvasEl.height);
+      const dataUrl = canvasEl.toDataURL("image/jpeg", 0.85);
+      const base64Data = dataUrl.split(",")[1];
+
+      stopElderCamera();
+      const previewEl = document.getElementById("elderUploadedPreview");
+      previewEl.src = dataUrl;
+      previewEl.classList.remove("hidden");
+      document.getElementById("captureAnalyzeBtn").classList.add("hidden");
+
+      analyzeScannedStripImage(base64Data, "image/jpeg");
+    }
+
+    function handleElderStripFileUpload(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      stopElderCamera();
+
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataUrl = reader.result;
+        const previewEl = document.getElementById("elderUploadedPreview");
+        previewEl.src = dataUrl;
+        previewEl.classList.remove("hidden");
+        document.getElementById("elderScannerPlaceholder").classList.add("hidden");
+        document.getElementById("captureAnalyzeBtn").classList.add("hidden");
+
+        const base64Data = dataUrl.split(",")[1];
+        analyzeScannedStripImage(base64Data, file.type || "image/jpeg");
+      };
+      reader.readAsDataURL(file);
+    }
+
+    async function analyzeScannedStripImage(base64Data, mimeType) {
+      const scheduledMed = patientsDB[activePatientKey].medications[focusMedIndex];
+      const feedbackEl = document.getElementById("elderModalScanFeedback");
+      feedbackEl.className = "rounded-2xl p-3.5 border border-primary bg-sage text-darkgreen text-xs font-extrabold";
+      feedbackEl.textContent = "AI టాబ్లెట్ స్ట్రిప్‌ను పరిశీలిస్తోంది... (Analyzing strip with Gemini Vision AI)";
+      feedbackEl.classList.remove("hidden");
+
+      try {
+        const response = await fetch("/api/medicine/scan", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            base64Data,
+            mimeType,
+            scheduledMedicine: {
+              name: scheduledMed.name,
+              genericSalt: scheduledMed.genericSalt,
+              category: scheduledMed.category
+            }
+          })
+        });
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(data.error || "Medicine image analysis failed.");
+        }
+
+        applyElderScanResult(data);
+      } catch (error) {
+        feedbackEl.className = "rounded-2xl p-3.5 border border-emergency bg-pure text-emergency text-xs font-extrabold";
+        feedbackEl.textContent = error.message || "Medicine image analysis failed. Please try again.";
+      }
+    }
+
+    function runSimulatedStripScan(mode) {
+      const scheduledMed = patientsDB[activePatientKey].medications[focusMedIndex];
+      if (mode === "MATCH") {
+        applyElderScanResult({
+          detectedBrand: scheduledMed.name,
+          detectedSalt: scheduledMed.genericSalt || scheduledMed.name,
+          detectedCategory: scheduledMed.category || "Blood Pressure",
+          isMatch: true,
+          teluguVerdict: "అవును, ఇది సరైన మందు బిళ్ళే. నిర్భయంగా వేసుకోవచ్చు."
+        });
+      } else {
+        applyElderScanResult({
+          detectedBrand: "Dolo 650mg (Fever / Pain)",
+          detectedSalt: "Paracetamol 650mg",
+          detectedCategory: "Pain / Fever",
+          isMatch: false,
+          teluguVerdict: "జాగ్రత్త! ఇది ఇప్పుడు వేసుకోవాల్సిన మందు కాదు. ఇది జ్వరం టాబ్లెట్, దయచేసి వేసుకోకండి."
+        });
+      }
+    }
+
+    function applyElderScanResult(verdict) {
+      closeElderTabletScanner();
+
+      const banner = document.getElementById("elderScanResultBanner");
+      const badge = document.getElementById("elderScanVerdictBadge");
+      const catTag = document.getElementById("elderScanCategoryTag");
+      const titleEl = document.getElementById("elderScanDetectedTitle");
+      const teluguEl = document.getElementById("elderScanTeluguMsg");
+      const statusEl = document.getElementById("focusAudioStatusText");
+
+      if (verdict.isMatch) {
+        banner.className = "rounded-2xl p-4 border-2 border-primary bg-sage space-y-1";
+        badge.className = "bg-primary text-pure text-xs font-extrabold px-2.5 py-0.5 rounded-lg";
+        badge.textContent = "✓ సరైన మందు";
+        catTag.className = "text-xs font-extrabold text-primary";
+        catTag.textContent = getTeluguCategoryLabel(verdict.detectedCategory);
+        titleEl.className = "font-extrabold text-base text-darkgreen";
+        titleEl.textContent = verdict.detectedBrand.split("(")[0].trim();
+        teluguEl.className = "text-sm sm:text-base font-extrabold text-primary";
+        teluguEl.textContent = "ఇది సరైన మందు బిళ్ళే.";
+      } else {
+        banner.className = "rounded-2xl p-4 border-2 border-emergency bg-pure space-y-1";
+        badge.className = "bg-emergency text-pure text-xs font-extrabold px-2.5 py-0.5 rounded-lg";
+        badge.textContent = "✕ తప్పు మందు";
+        catTag.className = "text-xs font-extrabold text-emergency";
+        catTag.textContent = getTeluguCategoryLabel(verdict.detectedCategory);
+        titleEl.className = "font-extrabold text-base text-emergency";
+        titleEl.textContent = verdict.detectedBrand.split("(")[0].trim();
+        teluguEl.className = "text-sm sm:text-base font-extrabold text-emergency";
+        teluguEl.textContent = "ఇది కాదు, వేసుకోకండి.";
+      }
+
+      banner.classList.remove("hidden");
+      playPureTeluguSpeech(verdict.teluguVerdict, statusEl);
+    }
+
+    function stopAllTeluguVoice() {
+      if (activeTeluguAudio) {
+        activeTeluguAudio.pause();
+        activeTeluguAudio.currentTime = 0;
+        activeTeluguAudio = null;
+      }
+      if ("speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+    }
+
+    function playPureTeluguSpeech(teluguText, statusEl) {
+      stopAllTeluguVoice();
+      if (statusEl) {
+        statusEl.textContent = "తెలుగు వాయిస్ సూచన వినిపిస్తోంది...";
+      }
+
+      if ("speechSynthesis" in window) {
+        const utterance = new SpeechSynthesisUtterance(teluguText);
+        const voices = window.speechSynthesis.getVoices();
+        const teVoice = voices.find((v) => v.lang && v.lang.toLowerCase().includes("te"));
+        if (teVoice) {
+          utterance.voice = teVoice;
+        }
+        utterance.lang = "te-IN";
+        utterance.rate = 0.88;
+        utterance.onend = () => {
+          if (statusEl) {
+            statusEl.textContent = "తెలుగు వాయిస్ సూచన పూర్తయింది";
+          }
+        };
+        utterance.onerror = () => {
+          if (statusEl) {
+            statusEl.textContent = "తెలుగు వాయిస్ సూచన సిద్ధంగా ఉంది";
+          }
+        };
+        window.speechSynthesis.speak(utterance);
+      }
+    }
+
+    // 5. FOCUS MODE ACTIONS (CONFIRM TAKEN, STEP, PANIC)
+    async function confirmFocusMedicineTaken() {
+      const patient = patientsDB[activePatientKey];
+      const med = patient.medications[focusMedIndex];
+      if (!med) return;
+
+      const previousStatus = med.status;
+      const previousTakenAt = med.takenAt;
+      const previousRemainingTablets = med.remainingTablets;
+      if (med.status !== "TAKEN") {
+        med.status = "TAKEN";
+        med.takenAt = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        if (med.remainingTablets > 0) {
+          med.remainingTablets -= 1;
+        }
+      }
+
+      try {
+        await persistPatients();
+      } catch (error) {
+        med.status = previousStatus;
+        med.takenAt = previousTakenAt;
+        med.remainingTablets = previousRemainingTablets;
+        showPersistenceError(error);
+        return;
+      }
+      const statusEl = document.getElementById("focusAudioStatusText");
+      renderElderFocusCard();
+      renderWorkspace();
+      playPureTeluguSpeech("మందు వేసుకున్నట్లు నమోదు చేయబడింది. కుటుంబ సభ్యులకు సమాచారం పంపబడింది. ధన్యవాదాలు.", statusEl);
+    }
+
+    function stepFocusMedicine(delta) {
+      const meds = patientsDB[activePatientKey].medications;
+      if (!meds.length) return;
+      focusMedIndex = (focusMedIndex + delta + meds.length) % meds.length;
+      renderElderFocusCard();
+    }
+
+    function triggerElderPanicFromFocus() {
+      const patient = patientsDB[activePatientKey];
+      const banner = document.getElementById("workspaceAlertBanner");
+      const titleEl = document.getElementById("workspaceAlertTitle");
+      const descEl = document.getElementById("workspaceAlertDesc");
+
+      if (banner && titleEl && descEl) {
+        titleEl.textContent = `Emergency Help Requested by ${patient.shortName}!`;
+        descEl.textContent = "Triggered from Elder Focus View • Live location & medical vault shared with family caregivers.";
+        banner.classList.remove("hidden");
+      }
+
+      const statusEl = document.getElementById("focusAudioStatusText");
+      playPureTeluguSpeech("మీ పిల్లలకు మరియు కుటుంబ సభ్యులకు అత్యవసర సమాచారం పంపబడింది. కంగారు పడకండి.", statusEl);
+    }
+
+    // 6. MODAL CONTROLS & INITIAL BOOTSTRAP
+    function openEmergencyModal() {
+      triggerElderPanicFromFocus();
+      closeElderFocusLayout();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function dismissWorkspaceAlert() {
+      const banner = document.getElementById("workspaceAlertBanner");
+      if (banner) banner.classList.add("hidden");
+    }
+
+    function triggerOverdueSimulation() {
+      const patient = patientsDB[activePatientKey];
+      const pendingMed = patient.medications.find((m) => m.status !== "TAKEN") || patient.medications[0];
+      const banner = document.getElementById("workspaceAlertBanner");
+      const titleEl = document.getElementById("workspaceAlertTitle");
+      const descEl = document.getElementById("workspaceAlertDesc");
+
+      if (banner && titleEl && descEl) {
+        titleEl.textContent = `Missed Dose Escalation: ${patient.shortName} — ${pendingMed ? pendingMed.name : "Morning Dose"}`;
+        descEl.textContent = "15 mins past scheduled time without confirmation — All family caregivers alerted.";
+        banner.classList.remove("hidden");
+      }
+    }
+
+    function openAddStripModal() {
+      document.getElementById("addStripModal").classList.remove("hidden");
+    }
+
+    function closeAddStripModal() {
+      document.getElementById("addStripModal").classList.add("hidden");
+    }
+
+    function fillAddStripSample(name) {
+      const input = document.getElementById("newMedName");
+      if (input) {
+        input.value = name;
+        runModalAiCategorizer();
+      }
+    }
+
+    function handleAddStripNameInput() {
+      runModalAiCategorizer();
+    }
+
+    function runModalAiCategorizer() {
+      const rawName = (document.getElementById("newMedName")?.value || "").trim();
+      const catInput = document.getElementById("newMedCategory");
+      const timeSelect = document.getElementById("newMedTime");
+      const engInput = document.getElementById("newMedEnglish");
+      const telInput = document.getElementById("newMedTelugu");
+      const badgeEl = document.getElementById("modalAiCategoryBadge");
+      const saltEl = document.getElementById("modalAiSaltText");
+      const warnEl = document.getElementById("modalAiWarningText");
+      const statusBox = document.getElementById("modalAiStatusBox");
+      const replaceBtn = document.getElementById("replaceStripModalBtn");
+
+      if (!rawName) return;
+
+      const lower = rawName.toLowerCase();
+      let category = "General Care";
+      let salt = rawName;
+      let eng = "Take 1 tablet after food with water.";
+      let tel = "భోజనం తర్వాత 1 బిళ్ళ వేసుకోండి";
+      let slot = "08:00 AM • Morning";
+
+      if (lower.includes("telm")) {
+        category = "Blood Pressure";
+        salt = "Telmisartan 40mg";
+        eng = "Take 1 tablet after breakfast for blood pressure.";
+        tel = "టిఫిన్ తర్వాత 1 బిళ్ళ వేసుకోండి";
+        slot = "08:00 AM • Morning";
+      } else if (lower.includes("pan")) {
+        category = "Gastro / Acidity";
+        salt = "Pantoprazole 40mg + Domperidone";
+        eng = "Take 1 capsule 30 mins before breakfast.";
+        tel = "టిఫిన్ కు 30 నిమిషాల ముందు 1 బిళ్ళ వేసుకోండి";
+        slot = "08:00 AM • Morning";
+      } else if (lower.includes("dolo") || lower.includes("para")) {
+        category = "Pain / Fever";
+        salt = "Paracetamol 650mg";
+        eng = "Take 1 tablet after food if fever or body pain.";
+        tel = "జ్వరం లేదా ఒళ్ళు నొప్పులు ఉంటే భోజనం తర్వాత 1 బిళ్ళ వేసుకోండి";
+        slot = "01:30 PM • Afternoon";
+      } else if (lower.includes("glyco") || lower.includes("met")) {
+        category = "Diabetes";
+        salt = "Metformin 500mg";
+        eng = "Take 1 tablet after dinner.";
+        tel = "రాత్రి భోజనం తర్వాత 1 బిళ్ళ వేసుకోండి";
+        slot = "09:00 PM • Night";
+      }
+
+      modalDetectedSalt = salt;
+      if (catInput) catInput.value = category;
+      if (timeSelect) timeSelect.value = slot;
+      if (engInput) engInput.value = eng;
+      if (telInput) telInput.value = tel;
+      if (badgeEl) badgeEl.textContent = `Category: ${category}`;
+      if (saltEl) saltEl.textContent = `Salt: ${salt}`;
+
+      const patient = patientsDB[activePatientKey];
+      const duplicate = patient.medications.find(
+        (m) => (m.genericSalt || "").toLowerCase() === salt.toLowerCase()
+      );
+
+      if (duplicate) {
+        modalDuplicateMedId = duplicate.id;
+        if (statusBox) statusBox.className = "bg-pure rounded-2xl p-3.5 border-2 border-emergency space-y-1.5";
+        if (warnEl) {
+          warnEl.textContent = `Duplicate Salt Blocked: ${patient.shortName} already takes ${duplicate.name} (${salt}).`;
+          warnEl.classList.remove("hidden");
+        }
+        if (replaceBtn) replaceBtn.classList.remove("hidden");
+      } else {
+        modalDuplicateMedId = null;
+        if (statusBox) statusBox.className = "bg-sage rounded-2xl p-3.5 border border-secondary/60 space-y-1.5";
+        if (warnEl) warnEl.classList.add("hidden");
+        if (replaceBtn) replaceBtn.classList.add("hidden");
+      }
+    }
+
+    async function saveNewMedicineStrip(replaceDuplicate) {
+      const name = (document.getElementById("newMedName")?.value || "").trim();
+      if (!name) return;
+
+      const patient = patientsDB[activePatientKey];
+      const newMed = {
+        id: "med_" + Date.now(),
+        name,
+        genericSalt: modalDetectedSalt || name,
+        category: document.getElementById("newMedCategory")?.value || "General Care",
+        timeSlot: document.getElementById("newMedTime")?.value || "08:00 AM • Morning",
+        englishNote: document.getElementById("newMedEnglish")?.value || "Take 1 tablet after food.",
+        teluguNote: document.getElementById("newMedTelugu")?.value || "భోజనం తర్వాత 1 బిళ్ళ వేసుకోండి",
+        remainingTablets: 10,
+        status: "PENDING",
+        takenAt: ""
+      };
+
+      const previousMedications = patient.medications.map((med) => ({ ...med }));
+      if (replaceDuplicate && modalDuplicateMedId) {
+        const idx = patient.medications.findIndex((m) => m.id === modalDuplicateMedId);
+        if (idx !== -1) {
+          patient.medications[idx] = newMed;
+        } else {
+          patient.medications.push(newMed);
+        }
+      } else {
+        patient.medications.push(newMed);
+      }
+
+      try {
+        await persistPatients();
+      } catch (error) {
+        patient.medications = previousMedications;
+        showPersistenceError(error);
+        return;
+      }
+      closeAddStripModal();
+      renderWorkspace();
+    }
+
+    function openFullscreenQR() {
+      const patient = patientsDB[activePatientKey];
+      document.getElementById("qrModalPatientName").textContent = `${patient.shortName} (${patient.age} • ${patient.bloodGroup})`;
+      document.getElementById("qrModalAllergies").textContent = `Allergies: ${patient.allergies.join(", ") || "None"}`;
+      document.getElementById("qrFullscreenModal").classList.remove("hidden");
+    }
+
+    function closeFullscreenQR() {
+      document.getElementById("qrFullscreenModal").classList.add("hidden");
+    }
+
+    function triggerRefillOrder() {
+      const btn = document.getElementById("reorderBtn");
+      if (btn) {
+        btn.textContent = "✓ Low-Stock Refill List Sent to Pharmacy & Family";
+      }
+    }
+
+    function loadAiPreset(preset) {
+      const input = document.getElementById("aiPrescriptionInput");
+      if (!input) return;
+      if (preset === "duplicate_bp") {
+        input.value = "Telmikind 40 1-0-0, Pan-D 1-0-0 before food, Shelcal 500 0-1-0";
+      } else {
+        input.value = "Dolo 650 1-0-1 after food, Neurobion Forte 0-1-0";
+      }
+      analyzePrescriptionWithAI();
+    }
+
+    let lastSafeAiItems = [];
+
+    function analyzePrescriptionWithAI() {
+      const text = (document.getElementById("aiPrescriptionInput")?.value || "").trim();
+      const resultsEl = document.getElementById("aiAnalysisResults");
+      const badgeEl = document.getElementById("aiAnalysisBadge");
+      const footerEl = document.getElementById("aiActionFooter");
+      if (!resultsEl) return;
+
+      const patient = patientsDB[activePatientKey];
+      const tokens = text.split(",").map((s) => s.trim()).filter(Boolean);
+      lastSafeAiItems = [];
+
+      let html = "";
+      let hasDuplicate = false;
+
+      tokens.forEach((raw) => {
+        const lower = raw.toLowerCase();
+        let name = raw.split(" ")[0] + (raw.split(" ")[1] && !raw.split(" ")[1].includes("-") ? " " + raw.split(" ")[1] : "");
+        let salt = name;
+        let category = "General Care";
+        let slot = "08:00 AM • Morning";
+        let eng = "Take 1 tablet after food.";
+        let tel = "భోజనం తర్వాత 1 బిళ్ళ వేసుకోండి";
+
+        if (lower.includes("telm")) {
+          salt = "Telmisartan 40mg";
+          category = "Blood Pressure";
+          eng = "Take 1 tablet after breakfast.";
+          tel = "టిఫిన్ తర్వాత 1 బిళ్ళ వేసుకోండి";
+        } else if (lower.includes("pan")) {
+          salt = "Pantoprazole 40mg";
+          category = "Gastro / Acidity";
+          eng = "Take 1 capsule before breakfast.";
+          tel = "టిఫిన్ ముందు 1 బిళ్ళ వేసుకోండి";
+        } else if (lower.includes("shelcal")) {
+          salt = "Calcium + Vitamin D3";
+          category = "Supplements";
+          slot = "01:30 PM • Afternoon";
+          eng = "Take 1 tablet after lunch.";
+          tel = "మధ్యాహ్నం భోజనం తర్వాత 1 బిళ్ళ";
+        } else if (lower.includes("dolo")) {
+          salt = "Paracetamol 650mg";
+          category = "Pain / Fever";
+          slot = "01:30 PM • Afternoon";
+          eng = "Take 1 tablet after food for fever.";
+          tel = "జ్వరం ఉంటే భోజనం తర్వాత 1 బిళ్ళ";
+        } else if (lower.includes("neurobion")) {
+          salt = "Vitamin B-Complex";
+          category = "Supplements";
+          slot = "01:30 PM • Afternoon";
+          eng = "Take 1 tablet after lunch.";
+          tel = "మధ్యాహ్నం భోజనం తర్వాత 1 బిళ్ళ";
+        }
+
+        const isDup = patient.medications.some(
+          (m) => (m.genericSalt || "").toLowerCase() === salt.toLowerCase()
+        );
+
+        if (isDup) {
+          hasDuplicate = true;
+          html += `
+            <div class="bg-pure rounded-2xl p-3.5 border-2 border-emergency space-y-1">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-extrabold text-emergency uppercase">✕ Duplicate Salt Blocked</span>
+                <span class="bg-cream text-darkgreen text-[11px] font-extrabold px-2 py-0.5 rounded-md">${escapeHtml(category)}</span>
+              </div>
+              <p class="text-sm font-extrabold text-darkgreen">${escapeHtml(name)} (${escapeHtml(salt)})</p>
+              <p class="text-xs text-emergency font-bold">Already active in ${escapeHtml(patient.shortName)}'s schedule — blocked to prevent double-dosing.</p>
+            </div>`;
+        } else {
+          lastSafeAiItems.push({
+            id: "med_ai_" + Math.random().toString(36).slice(2, 7),
+            name,
+            genericSalt: salt,
+            category,
+            timeSlot: slot,
+            englishNote: eng,
+            teluguNote: tel,
+            remainingTablets: 10,
+            status: "PENDING",
+            takenAt: ""
+          });
+          html += `
+            <div class="bg-pure rounded-2xl p-3.5 border border-primary/50 space-y-1">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-extrabold text-primary uppercase">✓ Safe &amp; Categorized</span>
+                <span class="bg-sage text-primary text-[11px] font-extrabold px-2 py-0.5 rounded-md">${escapeHtml(category)}</span>
+              </div>
+              <p class="text-sm font-extrabold text-darkgreen">${escapeHtml(name)} (${escapeHtml(salt)})</p>
+              <p class="text-xs text-darkgreen/80">${escapeHtml(tel)}</p>
+            </div>`;
+        }
+      });
+
+      resultsEl.innerHTML = html || `<div class="bg-pure rounded-2xl p-4 text-sm text-darkgreen">Enter medicine names above to analyze.</div>`;
+      if (badgeEl) {
+        badgeEl.textContent = hasDuplicate ? "Duplicate Caught!" : "All Safe";
+        badgeEl.className = hasDuplicate
+          ? "bg-emergency text-pure text-xs font-extrabold px-2.5 py-1 rounded-lg"
+          : "bg-primary text-pure text-xs font-extrabold px-2.5 py-1 rounded-lg";
+      }
+      if (footerEl) {
+        if (lastSafeAiItems.length > 0) {
+          footerEl.classList.remove("hidden");
+        } else {
+          footerEl.classList.add("hidden");
+        }
+      }
+    }
+
+    async function applySafeAiTablets() {
+      if (!lastSafeAiItems.length) return;
+      const patient = patientsDB[activePatientKey];
+      const previousMedications = patient.medications.map((med) => ({ ...med }));
+      patient.medications.push(...lastSafeAiItems);
+      try {
+        await persistPatients();
+      } catch (error) {
+        patient.medications = previousMedications;
+        showPersistenceError(error);
+        return;
+      }
+      lastSafeAiItems = [];
+      document.getElementById("aiActionFooter")?.classList.add("hidden");
+      renderWorkspace();
+    }
+
+    // Start 30-minute ER QR countdown timer
+    let qrSecondsLeft = 29 * 60 + 59;
+    setInterval(() => {
+      if (qrSecondsLeft > 0) qrSecondsLeft -= 1;
+      const mins = String(Math.floor(qrSecondsLeft / 60)).padStart(2, "0");
+      const secs = String(qrSecondsLeft % 60).padStart(2, "0");
+      const formatted = `${mins}:${secs}`;
+      const el1 = document.getElementById("qrTimerText");
+      const el2 = document.getElementById("qrModalTimerText");
+      if (el1) el1.textContent = formatted;
+      if (el2) el2.textContent = formatted;
+    }, 1000);
+
+    // Initialize Workspace on Load
+    if ("speechSynthesis" in window) {
+      window.speechSynthesis.getVoices();
+    }
+    renderWorkspace();
+  </script>
+</body>
+</html>
