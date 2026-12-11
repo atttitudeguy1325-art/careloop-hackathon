@@ -1,33 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import jsQR from "jsqr";
 
-function parseErQrPayload(payload) {
-  const [header, ...parts] = String(payload || "").split("|").map((part) => part.trim());
-  if (header?.toUpperCase() !== "CARELOOP ER PASS") {
-    throw new Error("This QR code is not a CareLoop ER Pass.");
-  }
-
-  const fields = {};
-  parts.forEach((part) => {
-    const separatorIndex = part.indexOf(":");
-    if (separatorIndex < 0) return;
-    const key = part.slice(0, separatorIndex).trim().toLowerCase();
-    fields[key] = part.slice(separatorIndex + 1).trim();
-  });
-
-  return {
-    patient: fields.patient || "Not recorded",
-    blood: fields.blood || "Not recorded",
-    allergies: fields.allergies || "None recorded",
-    vitals: fields.vitals || "Not recorded",
-    medications: fields.meds || "None recorded",
-    guide: fields.guide || ""
-  };
+function splitItems(value) {
+  if (!value || /^(none|none recorded|not recorded|no known allergies confirmed|allergy information not provided)$/i.test(value.trim())) return [];
+  return value.split(/[,;]/).map((item) => item.trim()).filter(Boolean);
 }
 
-function splitItems(value) {
-  if (!value || /^(none|none recorded|not recorded)$/i.test(value.trim())) return [];
-  return value.split(/[,;]/).map((item) => item.trim()).filter(Boolean);
+function getMedicationItems(medications) {
+  if (!Array.isArray(medications)) return splitItems(medications);
+  return medications
+    .filter((medication) => medication && typeof medication.name === "string")
+    .map((medication) => [medication.name, medication.dose].filter(Boolean).join(" — "));
 }
 
 function getGuidePhone(value) {
@@ -64,11 +47,46 @@ export default function ErQrScannerModal({ onClose, demoPayload }) {
     }
   }
 
-  function showDecodedPayload(payload) {
+  async function showDecodedPayload(payload) {
     stopCamera();
+    setPatient(null);
+    setError("");
+    setScanState("decoding");
     try {
-      setPatient(parseErQrPayload(payload));
-      setError("");
+      const url = new URL(String(payload || ""), window.location.origin);
+      if (url.origin !== window.location.origin || url.pathname !== "/api/er-pass") {
+        throw new Error("This QR code is not a secure CareLoop ER Pass.");
+      }
+      const token = new URLSearchParams(url.hash.slice(1)).get("token");
+      if (!token) throw new Error("This ER pass does not contain a valid access token.");
+
+      const response = await fetch("/api/er-pass/resolve", {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ token }),
+        cache: "no-store"
+      });
+      let result;
+      try {
+        result = await response.json();
+      } catch {
+        throw new Error("The ER pass response was not valid JSON.");
+      }
+      if (!response.ok) throw new Error(result.error || "This ER pass is invalid or expired.");
+      if (
+        result.readOnly !== true ||
+        typeof result.patient !== "string" ||
+        typeof result.allergies !== "string" ||
+        !Array.isArray(result.medications) ||
+        !Number.isFinite(Date.parse(result.expiresAt)) ||
+        Date.parse(result.expiresAt) <= Date.now()
+      ) {
+        throw new Error("The ER pass summary was incomplete or expired.");
+      }
+      setPatient(result);
       setScanState("decoded");
     } catch (decodeError) {
       setPatient(null);
@@ -197,6 +215,10 @@ export default function ErQrScannerModal({ onClose, demoPayload }) {
   });
 
   const guidePhone = patient ? getGuidePhone(patient.guide) : "";
+  const medicationItems = patient ? getMedicationItems(patient.medications) : [];
+  const allergyItems = patient ? splitItems(patient.allergies) : [];
+  const hasNoKnownAllergies = patient?.allergies === "No known allergies confirmed";
+  const allergyInformationMissing = patient?.allergies === "Allergy information not provided";
 
   return (
     <div
@@ -268,19 +290,23 @@ export default function ErQrScannerModal({ onClose, demoPayload }) {
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
-              <section className="rounded-xl bg-[#FEE4E2] p-4">
-                <h4 className="text-sm font-extrabold text-[#B42318]">Critical Allergies</h4>
-                {splitItems(patient.allergies).length ? (
+              <section className={`rounded-xl p-4 ${allergyItems.length || allergyInformationMissing ? "bg-[#FEE4E2]" : "bg-[#EAF2E8]"}`}>
+                <h4 className={`text-sm font-extrabold ${allergyItems.length || allergyInformationMissing ? "text-[#B42318]" : "text-[#26352C]"}`}>Allergy status</h4>
+                {allergyItems.length ? (
                   <ul className="mt-2 list-inside list-disc space-y-1 text-sm font-bold text-[#B42318]">
-                    {splitItems(patient.allergies).map((allergy) => <li key={allergy}>{allergy}</li>)}
+                    {allergyItems.map((allergy) => <li key={allergy}>{allergy}</li>)}
                   </ul>
-                ) : <p className="mt-2 text-sm font-semibold text-[#B42318]">None recorded</p>}
+                ) : hasNoKnownAllergies ? (
+                  <p className="mt-2 text-sm font-bold text-[#26352C]">No known allergies confirmed</p>
+                ) : (
+                  <p className="mt-2 text-sm font-bold text-[#B42318]">Allergy information not provided — ask before treatment.</p>
+                )}
               </section>
               <section className="rounded-xl bg-[#EAF2E8] p-4">
                 <h4 className="text-sm font-extrabold text-[#26352C]">Active Medications</h4>
-                {splitItems(patient.medications).length ? (
+                {medicationItems.length ? (
                   <ul className="mt-2 list-inside list-disc space-y-1 text-sm text-[#26352C]">
-                    {splitItems(patient.medications).map((medication) => <li key={medication}>{medication}</li>)}
+                    {medicationItems.map((medication) => <li key={medication}>{medication}</li>)}
                   </ul>
                 ) : <p className="mt-2 text-sm text-[#26352C]/75">None recorded</p>}
               </section>

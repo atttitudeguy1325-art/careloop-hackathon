@@ -6,6 +6,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { isSupabaseConfigured, supabase } from "./supabase";
 import {
   getDueReminderOccurrences,
+  getDoseOccurrenceProgress,
   isReminderTime
 } from "../shared/medication-reminders.js";
 
@@ -97,27 +98,6 @@ function playToneSequence(context, toneId, volume) {
     oscillator.stop(endAt + 0.02);
     startAt = endAt + 0.06;
   }
-}
-
-function buildErQrPayload(patient) {
-  if (!patient) return "";
-  const safeField = (value) => String(value ?? "Not recorded").replace(/[|\r\n]/g, " ").trim() || "Not recorded";
-  const medications = Array.isArray(patient.medications)
-    ? patient.medications.map((medication) => `${safeField(medication.name)} (${safeField(medication.status)})`).join("; ")
-    : "";
-  const allergies = Array.isArray(patient.allergies) ? patient.allergies.join(", ") : patient.allergies;
-  const guideName = patient.guideName || patient.guideContact?.name || "Not recorded";
-  const guidePhone = patient.guidePhone || patient.guideContact?.phone || "Not recorded";
-
-  return [
-    "CARELOOP ER PASS",
-    `Patient: ${safeField(patient.name || patient.shortName || patient.fullName || patient.username)}`,
-    `Blood: ${safeField(patient.bloodGroup)}`,
-    `Allergies: ${safeField(allergies || "None recorded")}`,
-    `Vitals: ${safeField(patient.vitals || patient.conditions)}`,
-    `Meds: ${safeField(medications || "None recorded")}`,
-    `Guide: ${safeField(guideName)} ${safeField(guidePhone)}`
-  ].join(" | ");
 }
 
 function AlarmSettingsDialog({
@@ -437,6 +417,25 @@ function AddPatientDialog({ onClose, onPatientAdded }) {
       return;
     }
 
+    const allergies = String(formData.get("allergies") || "")
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean);
+    const selectedAllergyStatus = String(formData.get("allergyStatus") || "not_provided");
+    if (selectedAllergyStatus === "none_known" && allergies.length) {
+      setError("Remove the listed allergies or choose the recorded-allergy status.");
+      return;
+    }
+    if (selectedAllergyStatus === "recorded" && !allergies.length) {
+      setError("Enter at least one allergy or choose another allergy status.");
+      return;
+    }
+    const guidePhone = String(formData.get("guidePhone") || "").trim();
+    if (guidePhone && !/^\+?[\d()\s.-]{7,24}$/.test(guidePhone)) {
+      setError("Enter a valid guide phone number or leave it blank.");
+      return;
+    }
+
     const patient = {
       id: crypto.randomUUID(),
       username,
@@ -446,10 +445,10 @@ function AddPatientDialog({ onClose, onPatientAdded }) {
       age,
       bloodGroup: String(formData.get("bloodGroup") || "Not recorded"),
       conditions: String(formData.get("conditions") || "").trim() || "Not recorded",
-      allergies: String(formData.get("allergies") || "")
-        .split(",")
-        .map((item) => item.trim())
-        .filter(Boolean),
+      allergies,
+      allergyStatus: allergies.length ? "recorded" : selectedAllergyStatus,
+      guideName: String(formData.get("guideName") || "").trim(),
+      guidePhone,
       medications: []
     };
 
@@ -509,8 +508,24 @@ function AddPatientDialog({ onClose, onPatientAdded }) {
             <input name="conditions" maxLength={160} placeholder="e.g. BP, diabetes" className="w-full rounded-xl border border-secondary/60 bg-pure px-4 py-3" />
           </label>
           <label className="block space-y-1.5 sm:col-span-2">
-            <span className="text-sm font-bold">Allergies (comma-separated)</span>
+            <span className="text-sm font-bold">Allergy information status</span>
+            <select name="allergyStatus" defaultValue="not_provided" className="w-full rounded-xl border border-secondary/60 bg-pure px-4 py-3">
+              <option value="not_provided">Not provided / not yet confirmed</option>
+              <option value="none_known">No known allergies — confirmed with the patient</option>
+              <option value="recorded">Known allergies listed below</option>
+            </select>
+          </label>
+          <label className="block space-y-1.5 sm:col-span-2">
+            <span className="text-sm font-bold">Known allergies (comma-separated)</span>
             <input name="allergies" maxLength={240} placeholder="e.g. Penicillin, Ibuprofen" className="w-full rounded-xl border border-secondary/60 bg-pure px-4 py-3" />
+          </label>
+          <label className="block space-y-1.5">
+            <span className="text-sm font-bold">Guide name (optional)</span>
+            <input name="guideName" maxLength={100} className="w-full rounded-xl border border-secondary/60 bg-pure px-4 py-3" />
+          </label>
+          <label className="block space-y-1.5">
+            <span className="text-sm font-bold">Guide phone (optional)</span>
+            <input name="guidePhone" type="tel" maxLength={24} autoComplete="tel" className="w-full rounded-xl border border-secondary/60 bg-pure px-4 py-3" />
           </label>
 
           {error && <p role="alert" className="sm:col-span-2 rounded-xl bg-red-50 text-emergency px-3 py-2.5 text-sm font-bold">{error}</p>}
@@ -529,6 +544,7 @@ function AddPatientDialog({ onClose, onPatientAdded }) {
 export default function App() {
   const workspaceRef = useRef(null);
   const authSessionRef = useRef(null);
+  const workspaceSessionRef = useRef(null);
   const requestedRoleRef = useRef(null);
   const claimPasswordRef = useRef(null);
   const [authSession, setAuthSession] = useState(null);
@@ -539,6 +555,8 @@ export default function App() {
   const [showAddPatient, setShowAddPatient] = useState(false);
   const [showErQrScanner, setShowErQrScanner] = useState(false);
   const [erQrPayload, setErQrPayload] = useState("");
+  const [erQrPassStatus, setErQrPassStatus] = useState("");
+  const [erQrPassExpiresAt, setErQrPassExpiresAt] = useState("");
   const [qrCodeMounts, setQrCodeMounts] = useState({ preview: null, fullscreen: null });
   const [patientCount, setPatientCount] = useState(0);
   const [pushBusy, setPushBusy] = useState(false);
@@ -562,11 +580,14 @@ export default function App() {
   const audioContextRef = useRef(null);
   const alarmSampleBufferRef = useRef(null);
   const alarmSamplePlaybackRef = useRef(null);
+  const erQrPassCacheRef = useRef(new Map());
+  const erQrPassRequestsRef = useRef(new Map());
   const testAlarmTimeoutRef = useRef(null);
   const preferenceSaveSequenceRef = useRef(0);
   const preferenceSaveQueueRef = useRef(Promise.resolve());
 
   authSessionRef.current = authSession;
+  workspaceSessionRef.current = session;
 
   useEffect(() => {
     if (!window.isSecureContext || !("serviceWorker" in navigator)) return undefined;
@@ -630,6 +651,44 @@ export default function App() {
     navigator.serviceWorker?.addEventListener("message", handleServiceWorkerMessage);
     return () => navigator.serviceWorker?.removeEventListener("message", handleServiceWorkerMessage);
   }, [session]);
+
+  useEffect(() => {
+    if (authSession?.user) return;
+    erQrPassCacheRef.current.clear();
+    erQrPassRequestsRef.current.clear();
+    setErQrPayload("");
+    setErQrPassExpiresAt("");
+    setErQrPassStatus("");
+  }, [authSession]);
+
+  useEffect(() => {
+    const status = workspaceRef.current?.querySelector("#qrPassStatus");
+    if (status) status.textContent = erQrPassStatus;
+  }, [erQrPassStatus]);
+
+  useEffect(() => {
+    if (!erQrPassExpiresAt) return undefined;
+    let expired = false;
+    const updateCountdown = () => {
+      const remaining = Math.max(0, Date.parse(erQrPassExpiresAt) - Date.now());
+      const minutes = Math.floor(remaining / 60_000);
+      const seconds = Math.floor((remaining % 60_000) / 1000);
+      const label = `Expires in ${minutes} minutes ${seconds} seconds.`;
+      for (const id of ["qrTimerText", "qrModalTimerText"]) {
+        const element = workspaceRef.current?.querySelector(`#${id}`);
+        if (element) element.textContent = label;
+      }
+      if (remaining === 0 && !expired) {
+        expired = true;
+        setErQrPayload("");
+        setErQrPassStatus("This pass expired. Generate a new pass before sharing it.");
+        workspaceRef.current?.querySelector("#qrFullscreenModal")?.classList.add("hidden");
+      }
+    };
+    updateCountdown();
+    const timer = window.setInterval(updateCountdown, 1000);
+    return () => window.clearInterval(timer);
+  }, [erQrPassExpiresAt]);
 
   useEffect(() => {
     try {
@@ -731,6 +790,7 @@ export default function App() {
       const newlyDue = [];
 
       for (const medication of patient.medications) {
+        if (medication.reminderTimesConfirmed === false) continue;
         const times = Array.isArray(medication.reminderTimes)
           ? [...new Set(medication.reminderTimes.filter(isReminderTime))]
           : [];
@@ -908,10 +968,140 @@ export default function App() {
         throw result.error;
       }
     });
-    window.CareLoop?.setErQrPayloadHandler?.((patient) => setErQrPayload(buildErQrPayload(patient)));
+    const qrPassHandler = async (patient) => {
+      if (!patient?.id) {
+        setErQrPayload("");
+        setErQrPassExpiresAt("");
+        setErQrPassStatus("");
+        for (const id of ["qrTimerText", "qrModalTimerText"]) {
+          const element = workspaceRef.current?.querySelector(`#${id}`);
+          if (element) element.textContent = "Generate a pass to start the 30-minute expiry.";
+        }
+        workspaceRef.current?.querySelector("#qrFullscreenModal")?.classList.add("hidden");
+        return;
+      }
+
+      const isActivePatient = () => window.CareLoop?.getActivePatient()?.id === patient.id;
+      const cached = erQrPassCacheRef.current.get(patient.id);
+      if (cached && Date.parse(cached.expiresAt) > Date.now() + 60_000) {
+        if (isActivePatient()) {
+          setErQrPayload(cached.path);
+          setErQrPassExpiresAt(cached.expiresAt);
+          setErQrPassStatus("Read-only pass ready. It expires automatically.");
+        }
+        return;
+      }
+
+      const currentSession = authSessionRef.current;
+      if (!currentSession?.access_token) {
+        setErQrPassStatus("Sign in again before generating an ER pass.");
+        return;
+      }
+      const requestedUserId = currentSession.user?.id;
+
+      if (isActivePatient()) {
+        setErQrPayload("");
+        setErQrPassExpiresAt("");
+        setErQrPassStatus("Preparing a secure read-only pass…");
+        for (const id of ["qrTimerText", "qrModalTimerText"]) {
+          const element = workspaceRef.current?.querySelector(`#${id}`);
+          if (element) element.textContent = "Preparing a secure pass…";
+        }
+      }
+
+      let request = erQrPassRequestsRef.current.get(patient.id);
+      if (!request) {
+        request = (async () => {
+          const response = await fetch("/api/er-pass", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${currentSession.access_token}`
+            },
+            body: JSON.stringify({ patientId: patient.id })
+          });
+          const result = await parseApiResponse(response);
+          if (!response.ok) throw new Error(result.error || "Could not create an ER pass.");
+          if (!requestedUserId || authSessionRef.current?.user?.id !== requestedUserId) {
+            throw new Error("Your session changed. Sign in again before generating an ER pass.");
+          }
+          if (typeof result.path !== "string" || !Number.isFinite(Date.parse(result.expiresAt))) {
+            throw new Error("The ER pass response was invalid.");
+          }
+          const pass = { path: new URL(result.path, window.location.origin).toString(), expiresAt: result.expiresAt };
+          erQrPassCacheRef.current.set(patient.id, pass);
+          return pass;
+        })();
+        erQrPassRequestsRef.current.set(patient.id, request);
+      }
+
+      try {
+        const pass = await request;
+        if (isActivePatient() && authSessionRef.current?.user?.id === requestedUserId) {
+          setErQrPayload(pass.path);
+          setErQrPassExpiresAt(pass.expiresAt);
+          setErQrPassStatus("Read-only pass ready. It expires automatically.");
+        }
+      } catch (error) {
+        if (isActivePatient() && authSessionRef.current?.user?.id === requestedUserId) {
+          setErQrPayload("");
+          setErQrPassExpiresAt("");
+          setErQrPassStatus(error instanceof Error ? error.message : "Could not generate an ER pass.");
+          for (const id of ["qrTimerText", "qrModalTimerText"]) {
+            const element = workspaceRef.current?.querySelector(`#${id}`);
+            if (element) element.textContent = "Pass not generated.";
+          }
+        }
+      } finally {
+        if (erQrPassRequestsRef.current.get(patient.id) === request) {
+          erQrPassRequestsRef.current.delete(patient.id);
+        }
+      }
+    };
+    window.CareLoop?.setErQrPayloadHandler?.(qrPassHandler);
+    window.CareLoop?.setDoseTakenHandler?.(async (patientId, medicationId, localDate, reminderTime, timezone) => {
+      const currentSession = authSessionRef.current;
+      const currentWorkspaceSession = workspaceSessionRef.current;
+      if (
+        currentWorkspaceSession?.role !== "patient" ||
+        currentWorkspaceSession.patientId !== patientId ||
+        !currentSession?.access_token
+      ) {
+        throw new Error("Only the signed-in patient can record their scheduled dose.");
+      }
+      const response = await fetch("/api/reminders/action", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${currentSession.access_token}`
+        },
+        body: JSON.stringify({
+          medicationId,
+          localDate,
+          reminderTime,
+          timezone,
+          action: "taken"
+        })
+      });
+      const result = await parseApiResponse(response);
+      if (!response.ok) throw new Error(result.error || "Could not record this dose.");
+      if (result.patientData) window.CareLoop?.updatePatientData(patientId, result.patientData);
+    });
+    window.CareLoop?.setDosePermissionHandler?.((patientId) => (
+      workspaceSessionRef.current?.role === "patient" &&
+      workspaceSessionRef.current.patientId === patientId
+    ));
+    window.CareLoop?.setDoseProgressHandler?.((medication, now) => getDoseOccurrenceProgress(
+      medication,
+      now,
+      Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"
+    ));
 
     return () => {
       window.CareLoop?.setErQrPayloadHandler?.(null);
+      window.CareLoop?.setDoseTakenHandler?.(null);
+      window.CareLoop?.setDosePermissionHandler?.(null);
+      window.CareLoop?.setDoseProgressHandler?.(null);
       scannerButtons.forEach((button) => button.removeEventListener("click", openErQrScanner));
       workspaceRef.current?.replaceChildren();
     };

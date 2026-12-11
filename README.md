@@ -13,7 +13,7 @@ Supabase configuration is required for sign-in and patient data. Image analysis 
 
 ## Medication alarms
 
-Guides can enter one or more exact daily alarm times while adding a medicine. AI can prefill a time only when it reads an exact clock time in that medicine's prescription directions; the guide must verify and approve that suggestion. AI does not choose a medication schedule when instructions are missing or unclear. Leave the alarm blank and confirm timing with the prescriber instead.
+Guides can enter one or more exact daily alarm times while adding a medicine, but must explicitly confirm every time against the prescription or prescriber instructions before saving. AI can prefill a time only when it reads an exact clock time in that medicine's directions; the guide must verify and approve that suggestion. A morning/afternoon notation is not converted into an invented clock time. Leave the alarm blank and confirm timing with the prescriber when it is unclear.
 
 Patients sign in on each device, choose **Enable medication alarms**, and allow browser notifications. Alarm times are interpreted in that device's saved IANA timezone. While the patient view is open, CareLoop checks due times locally, groups simultaneous medicines, and shows a repeating alarm with **Taken**, **Dismiss**, and 5/10/15-minute **Snooze** controls. **Alarm settings** offers four previewable tones, including the supplied gentle-chime recording, a selected default tone, volume, vibration, and a 15-second test. These preferences are saved to the patient's existing `patients.data` JSONB using the existing authenticated `save_patient_data` RPC and load on other signed-in devices. Per-medication tone overrides are not included. Audio must be unlocked by a user gesture and vibration is browser/device dependent. The scheduler uses a short two-minute lookback to recover from brief delays; it does not replay a backlog of old doses after a long outage.
 
@@ -36,6 +36,12 @@ To test the in-app sound/vibration immediately, open **Alarm settings → Test a
 5. Repeat with the app backgrounded and then closed. Confirm the OS notification arrives and its supported actions work. Background sound/vibration are controlled by Android/browser notification settings, not the in-app tone selection.
 
 The Elder View prefers the caregiver-uploaded photo attached to that exact medicine. If no photo is attached, it searches Openverse for a matching product image and displays it only when the medicine identity and a reusable Creative Commons/public-domain license are verified; otherwise it shows a placeholder rather than an unrelated condition diagram. Attribution, the original source, and the license are linked below the image. Uploaded strip/package photos are compressed and stored with the patient's medication data under the existing row-level security policies.
+
+## Patient-safety behavior
+
+Today's adherence is calculated from individual scheduled dose occurrences, not a medication-wide `TAKEN` flag. Dashboard confirmation requires the signed-in patient; push actions use a server-issued token tied to that patient's notification subscription. Confirmation records the occurrence in the existing patient JSON data and prevents that occurrence from being scheduled again. Medication schedules and allergy information that are missing remain explicitly unconfirmed rather than being presented as known.
+
+The ER QR is generated on demand as a signed, read-only token that expires after 30 minutes. Patient details are fetched from the server after scanning; they are not embedded in the QR itself. Generate a fresh pass when needed and treat the active QR like a temporary access link. The emergency-help controls do not contact emergency services or caregivers, and the refill control does not send anything to a pharmacy; use local emergency services or contact the care guide/pharmacy directly. These features require no Supabase reset or new migration.
 
 ## Supabase setup
 

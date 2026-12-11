@@ -48,3 +48,36 @@ export function getDueReminderOccurrences(now, timeZone, reminderTimes, lookback
   }
   return [...due.values()];
 }
+
+export function getDoseOccurrenceProgress(medication, now, timeZone) {
+  const resolvedTimeZone = timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  const local = getLocalDateTime(now, resolvedTimeZone);
+  const times = medication?.reminderTimesConfirmed !== false && Array.isArray(medication?.reminderTimes)
+    ? [...new Set(medication.reminderTimes.filter(isReminderTime))].sort()
+    : [];
+  const takenTimes = new Set(
+    (Array.isArray(medication?.takenReminderKeys) ? medication.takenReminderKeys : [])
+      .filter((key) => typeof key === "string")
+      .map((key) => key.split("|"))
+      .filter(([medicationId, localDate, time, keyTimeZone]) =>
+        medicationId === medication.id &&
+        localDate === local.date &&
+        keyTimeZone === resolvedTimeZone &&
+        times.includes(time)
+      )
+      .map(([, , time]) => time)
+  );
+  const dueTimes = times.filter((time) => time <= local.time && !takenTimes.has(time));
+  const upcomingTimes = times.filter((time) => time > local.time && !takenTimes.has(time));
+
+  return {
+    date: local.date,
+    time: local.time,
+    timeZone: resolvedTimeZone,
+    times,
+    takenTimes,
+    dueTimes,
+    upcomingTimes,
+    complete: times.length > 0 && takenTimes.size >= times.length
+  };
+}

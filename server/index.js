@@ -24,6 +24,7 @@ const vapidPrivateKey = process.env.VAPID_PRIVATE_KEY || "";
 const vapidSubject = process.env.VAPID_SUBJECT || "";
 const pushConfigured = Boolean(vapidPublicKey && vapidPrivateKey && vapidSubject);
 const pushActionTokenLifetimeMs = 7 * 24 * 60 * 60 * 1000;
+const erPassTokenLifetimeMs = 30 * 60 * 1000;
 const rootDirectory = path.dirname(fileURLToPath(import.meta.url));
 const medicalImageCache = new Map();
 const medicalImageCacheTtlMs = 30 * 60 * 1000;
@@ -122,6 +123,64 @@ async function getUserFromRequest(req) {
   return { user: data.user };
 }
 
+app.post("/api/er-pass", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  if (!supabaseAdmin) {
+    return res.status(503).json({ error: "The ER pass service is not configured on the server." });
+  }
+  const auth = await getUserFromRequest(req);
+  if (auth.error) return res.status(auth.status).json({ error: auth.error });
+  const patientId = req.body?.patientId;
+  if (
+    typeof patientId !== "string" ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(patientId)
+  ) {
+    return res.status(400).json({ error: "A valid patient profile is required." });
+  }
+
+  const { data: patient, error } = await supabaseAdmin
+    .from("patients")
+    .select("id, owner_id, patient_user_id")
+    .eq("id", patientId)
+    .maybeSingle();
+  if (error) {
+    console.error("[ER pass] Could not verify patient ownership", { error: error.message });
+    return res.status(502).json({ error: "Could not verify access to this patient profile." });
+  }
+  if (!patient || (patient.owner_id !== auth.user.id && patient.patient_user_id !== auth.user.id)) {
+    return res.status(403).json({ error: "You do not have permission to create an ER pass for this patient." });
+  }
+
+  const { token, expiresAt } = createErPassToken(patientId);
+  return res.json({
+    path: `/api/er-pass#token=${encodeURIComponent(token)}`,
+    expiresAt: new Date(expiresAt).toISOString()
+  });
+});
+
+app.post("/api/er-pass/resolve", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  if (!supabaseAdmin) {
+    return res.status(503).json({ error: "The ER pass service is not configured on the server." });
+  }
+  const claims = verifyErPassToken(req.body?.token);
+  if (!claims) return res.status(401).json({ error: "This ER pass is invalid or expired." });
+
+  const { data: patient, error } = await supabaseAdmin
+    .from("patients")
+    .select("data")
+    .eq("id", claims.patientId)
+    .maybeSingle();
+  if (error) {
+    console.error("[ER pass] Could not load the authorized patient summary", { error: error.message });
+    return res.status(502).json({ error: "The read-only patient summary is temporarily unavailable." });
+  }
+  if (!patient?.data || typeof patient.data !== "object") {
+    return res.status(404).json({ error: "The patient summary is unavailable." });
+  }
+  return res.json(getErPassPatientSummary(patient.data, new Date(claims.expiresAt).toISOString()));
+});
+
 async function removePushSubscription(pushSubscription, reason, statusCode = null) {
   if (!pushSubscription?.id) return false;
   const { error } = await supabaseAdmin
@@ -214,6 +273,75 @@ function verifyReminderActionToken(token) {
   }
 }
 
+function createErPassToken(patientId) {
+  const expiresAt = Date.now() + erPassTokenLifetimeMs;
+  const claims = Buffer.from(JSON.stringify({
+    patientId,
+    expiresAt
+  })).toString("base64url");
+  const signature = createHmac("sha256", serviceRoleKey).update(`er-pass:${claims}`).digest("base64url");
+  return {
+    token: `${claims}.${signature}`,
+    expiresAt
+  };
+}
+
+function verifyErPassToken(token) {
+  if (typeof token !== "string" || token.length > 2048) return null;
+  const [claims, signature, extra] = token.split(".");
+  if (!claims || !signature || extra !== undefined) return null;
+  const expected = createHmac("sha256", serviceRoleKey).update(`er-pass:${claims}`).digest();
+  const provided = Buffer.from(signature, "base64url");
+  if (expected.length !== provided.length || !timingSafeEqual(expected, provided)) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(claims, "base64url").toString());
+    if (
+      typeof parsed?.patientId !== "string" ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(parsed.patientId) ||
+      !Number.isFinite(parsed.expiresAt) ||
+      parsed.expiresAt <= Date.now()
+    ) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function getErPassPatientSummary(data, expiresAt) {
+  const allergies = Array.isArray(data?.allergies)
+    ? data.allergies.filter((item) => typeof item === "string" && item.trim())
+    : typeof data?.allergies === "string"
+      ? data.allergies.split(",").map((item) => item.trim()).filter(Boolean)
+      : [];
+  const allergyStatus = allergies.length
+    ? allergies.join(", ")
+    : data?.allergyStatus === "none_known" || data?.noKnownAllergies === true
+      ? "No known allergies confirmed"
+      : "Allergy information not provided";
+  const medications = Array.isArray(data?.medications)
+    ? data.medications
+      .filter((medication) => medication && typeof medication.name === "string" && medication.name.trim())
+      .slice(0, 40)
+      .map((medication) => ({
+        name: medication.name.trim().slice(0, 160),
+        dose: String(medication.dosage || medication.dose || medication.strength || "").trim().slice(0, 100)
+      }))
+    : [];
+  const guideName = String(data?.guideName || data?.guideContact?.name || "").trim().slice(0, 100);
+  const guidePhone = String(data?.guidePhone || data?.guideContact?.phone || "").trim().slice(0, 30);
+
+  return {
+    patient: String(data?.shortName || data?.fullName || data?.name || "Patient").trim().slice(0, 120),
+    blood: String(data?.bloodGroup || "Not recorded").trim().slice(0, 30),
+    allergies: allergyStatus,
+    vitals: String(data?.conditions || data?.vitals || "Not recorded").trim().slice(0, 200),
+    medications,
+    guide: [guideName, guidePhone].filter(Boolean).join(" "),
+    expiresAt,
+    readOnly: true
+  };
+}
+
 function isValidLocalDate(value) {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const parsed = new Date(`${value}T00:00:00.000Z`);
@@ -289,7 +417,12 @@ async function saveReminderAction({
   snoozeMinutes = 5
 }) {
   const medication = patient.data?.medications?.find((item) => item.id === medicationId);
-  if (!medication || !Array.isArray(medication.reminderTimes) || !medication.reminderTimes.includes(reminderTime)) {
+  if (
+    !medication ||
+    medication.reminderTimesConfirmed === false ||
+    !Array.isArray(medication.reminderTimes) ||
+    !medication.reminderTimes.includes(reminderTime)
+  ) {
     return { error: "This reminder is not part of the patient's saved medication schedule.", status: 400 };
   }
 
@@ -354,14 +487,6 @@ async function updatePatientMedicationTaken(patient, claims) {
     if (Number(medication.remainingTablets) > 0) medication.remainingTablets -= 1;
     medication.takenReminderKeys = [...takenKeys.slice(-59), occurrenceKey];
   }
-  medication.status = "TAKEN";
-  medication.takenDate = claims.localDate;
-  medication.takenAt = new Intl.DateTimeFormat("en-US", {
-    timeZone: claims.timezone,
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23"
-  }).format(new Date());
 
   const { error } = await supabaseAdmin
     .from("patients")
@@ -524,12 +649,21 @@ async function processDueSnoozedReminders(now, stats) {
         continue;
       }
       const medication = patient?.data?.medications?.find((item) => item.id === row.medication_id);
+      const takenOccurrenceKey = [
+        row.medication_id,
+        row.local_date,
+        row.reminder_time.slice(0, 5),
+        row.timezone
+      ].join("|");
+      const takenReminderKeys = Array.isArray(medication?.takenReminderKeys) ? medication.takenReminderKeys : [];
       if (
         !patient ||
         !pushSubscription ||
         patient.patient_user_id !== pushSubscription.user_id ||
         pushSubscription.timezone !== row.timezone ||
-        !medication?.reminderTimes?.includes(row.reminder_time.slice(0, 5))
+        medication?.reminderTimesConfirmed === false ||
+        !medication?.reminderTimes?.includes(row.reminder_time.slice(0, 5)) ||
+        takenReminderKeys.includes(takenOccurrenceKey)
       ) {
         const { error: deleteError } = await supabaseAdmin
           .from("medication_reminder_deliveries")
@@ -727,6 +861,13 @@ app.post("/api/reminders/action", async (req, res) => {
   ) {
     return res.status(400).json({ error: "The reminder action details are invalid." });
   }
+  const currentLocalTime = getLocalDateTime(new Date(), timezone);
+  if (
+    localDate > currentLocalTime.date ||
+    (localDate === currentLocalTime.date && reminderTime > currentLocalTime.time)
+  ) {
+    return res.status(400).json({ error: "A future medication dose cannot be confirmed as taken." });
+  }
 
   const result = await saveReminderAction({
     userId: auth.user.id,
@@ -896,7 +1037,11 @@ async function runMedicationReminderSweep() {
         if (!patient.patient_user_id || !Array.isArray(medications)) continue;
 
         for (const medication of medications) {
-          if (typeof medication?.id !== "string" || !Array.isArray(medication.reminderTimes)) continue;
+          if (
+            typeof medication?.id !== "string" ||
+            medication.reminderTimesConfirmed === false ||
+            !Array.isArray(medication.reminderTimes)
+          ) continue;
           const times = [...new Set(medication.reminderTimes.filter(isReminderTime))];
           if (!times.length) continue;
           stats.medicationsWithReminders += 1;
@@ -927,6 +1072,12 @@ async function runMedicationReminderSweep() {
             }
 
             for (const { date: localDate, time } of dueOccurrences) {
+              const takenOccurrenceKey = [medication.id, localDate, time, pushSubscription.timezone].join("|");
+              const takenReminderKeys = Array.isArray(medication.takenReminderKeys) ? medication.takenReminderKeys : [];
+              if (takenReminderKeys.includes(takenOccurrenceKey)) {
+                stats.duplicateOccurrences += 1;
+                continue;
+              }
               stats.dueOccurrences += 1;
               const delivery = makeReminderDelivery(
                 pushSubscription.id,
@@ -1348,7 +1499,7 @@ app.post("/api/prescription/analyze", async (req, res) => {
     return res.status(400).json({ error: "Enter medicine names or a prescription." });
   }
 
-  const prompt = `Analyze this prescription text for an elderly-care medication planner: "${text}". Return exactly one item per distinct medicine, never a separate item for each time slot. Remove repeated entries. Preserve the medicine names and original direction notation. Extract dose count, frequency, duration, meal instructions, and timing only when clearly stated. For a clearly written conventional three-part morning-afternoon-night schedule such as 1-0-0, 0-1-0, 0-0-1, 1-0-1, or 1-1-1, read each number as the dose count for that period and include both the original notation and its plain-language meaning in englishNote; use "Multiple times • See instructions" when more than one period has a dose. Never invent a tablet, capsule, or pill unit unless that unit is explicitly written in the prescription. For example, if 1-0-1 is clear but no unit is written, say "1 dose in the morning and 1 dose at night (source notation: 1-0-1; dose unit not specified)" rather than "1 tablet". Do not infer missing dose, frequency, duration, meal timing, or schedule from common practice. For unclear directions or ambiguous abbreviations, preserve the text and say it needs confirmation; set timeSlot to "Not specified". Otherwise timeSlot must be "08:00 AM • Morning", "01:30 PM • Afternoon", "09:00 PM • Night", "Multiple times • See instructions", or "Not specified". Set reminderTimeSuggestion to an HH:mm clock time only when an exact clock time is explicitly written for that medicine in the provided text; otherwise return an empty string. Never invent or recommend a medication time. Any returned time is only a guide-review suggestion and must be checked against the original prescription. Translate explicit directions faithfully to Telugu without adding advice. Categorize each identified medicine, but do not make diagnosis or treatment claims. Return JSON with an items array containing name, genericSalt, category, timeSlot, englishNote, teluguNote, and reminderTimeSuggestion.`;
+  const prompt = `Analyze this prescription text for an elderly-care medication planner: "${text}". Return exactly one item per distinct medicine, never a separate item for each time slot. Remove repeated entries. Preserve the medicine names and original direction notation. Extract dose count, frequency, duration, meal instructions, and timing only when clearly stated. For a clearly written conventional three-part morning-afternoon-night schedule such as 1-0-0, 0-1-0, 0-0-1, 1-0-1, or 1-1-1, read each number as the dose count for that period and include both the original notation and its plain-language meaning in englishNote; use "Multiple times • See instructions" when more than one period has a dose. Never invent a tablet, capsule, or pill unit unless that unit is explicitly written in the prescription. For example, if 1-0-1 is clear but no unit is written, say "1 dose in the morning and 1 dose at night (source notation: 1-0-1; dose unit not specified)" rather than "1 tablet". Do not infer missing dose, frequency, duration, meal timing, or schedule from common practice. For unclear directions or ambiguous abbreviations, preserve the text and say it needs confirmation; set timeSlot to "Not specified". Otherwise timeSlot may only identify the period ("Morning", "Afternoon", or "Night"), "Multiple times • See instructions", or "Not specified"; never attach an invented clock time to a period. Set reminderTimeSuggestion to an HH:mm clock time only when an exact clock time is explicitly written for that medicine in the provided text; otherwise return an empty string. Never invent or recommend a medication time. Any returned time is only a guide-review suggestion and must be checked against the original prescription. Translate explicit directions faithfully to Telugu without adding advice. Categorize each identified medicine, but do not make diagnosis or treatment claims. Return JSON with an items array containing name, genericSalt, category, timeSlot, englishNote, teluguNote, and reminderTimeSuggestion.`;
 
   try {
     const result = await generateGeminiJson(prompt, {
@@ -1605,6 +1756,11 @@ app.post("/api/patients", async (req, res) => {
   const username = typeof patient?.username === "string" ? patient.username.trim().toLowerCase() : "";
   const password = req.body?.password;
   const age = patient?.age;
+  const allergyStatus = patient?.allergyStatus || "not_provided";
+  const allergies = Array.isArray(patient?.allergies)
+    ? patient.allergies.map((allergy) => typeof allergy === "string" ? allergy.trim() : "")
+    : [];
+  const guidePhone = typeof patient?.guidePhone === "string" ? patient.guidePhone.trim() : "";
   if (
     !isValidUsername(username) ||
     !isValidPassword(password) ||
@@ -1616,7 +1772,11 @@ app.post("/api/patients", async (req, res) => {
     age < 1 ||
     age > 120 ||
     !Array.isArray(patient?.allergies) ||
-    patient.allergies.some((allergy) => typeof allergy !== "string")
+    patient.allergies.some((allergy) => typeof allergy !== "string") ||
+    !["not_provided", "none_known", "recorded"].includes(allergyStatus) ||
+    (allergyStatus === "none_known" && allergies.some(Boolean)) ||
+    (allergyStatus === "recorded" && !allergies.some(Boolean)) ||
+    (guidePhone && !/^\+?[\d()\s.-]{7,24}$/.test(guidePhone))
   ) {
     return res.status(400).json({ error: "Patient details are invalid." });
   }
@@ -1630,7 +1790,10 @@ app.post("/api/patients", async (req, res) => {
     age,
     bloodGroup: typeof patient.bloodGroup === "string" ? patient.bloodGroup : "Not recorded",
     conditions: typeof patient.conditions === "string" ? patient.conditions : "Not recorded",
-    allergies: patient.allergies.map((allergy) => allergy.trim()).filter(Boolean),
+    allergies: allergies.filter(Boolean),
+    allergyStatus: allergies.some(Boolean) ? "recorded" : allergyStatus,
+    guideName: typeof patient.guideName === "string" ? patient.guideName.trim().slice(0, 100) : "",
+    guidePhone,
     medications: []
   };
 
@@ -1719,16 +1882,16 @@ function getExplicitPrescriptionTimeSlot(source) {
     const periods = schedule.slice(1).map(Number);
     const activePeriods = periods.map((dose, index) => dose > 0 ? index : -1).filter((index) => index >= 0);
     if (activePeriods.length > 1) return "Multiple times • See instructions";
-    if (activePeriods[0] === 0) return "08:00 AM • Morning";
-    if (activePeriods[0] === 1) return "01:30 PM • Afternoon";
-    if (activePeriods[0] === 2) return "09:00 PM • Night";
+    if (activePeriods[0] === 0) return "Morning";
+    if (activePeriods[0] === 1) return "Afternoon";
+    if (activePeriods[0] === 2) return "Night";
     return "Not specified";
   }
 
   const explicitPeriods = [];
-  if (/\bmorning\b/i.test(source)) explicitPeriods.push("08:00 AM • Morning");
-  if (/\b(?:afternoon|noon)\b/i.test(source)) explicitPeriods.push("01:30 PM • Afternoon");
-  if (/\b(?:evening|night)\b/i.test(source)) explicitPeriods.push("09:00 PM • Night");
+  if (/\bmorning\b/i.test(source)) explicitPeriods.push("Morning");
+  if (/\b(?:afternoon|noon)\b/i.test(source)) explicitPeriods.push("Afternoon");
+  if (/\b(?:evening|night)\b/i.test(source)) explicitPeriods.push("Night");
   if (explicitPeriods.length > 1) return "Multiple times • See instructions";
   return explicitPeriods[0] || "Not specified";
 }
@@ -1883,7 +2046,7 @@ app.post("/api/medicine/read-label", async (req, res) => {
     return res.status(413).json({ error: "The photo is too large. Please use an image under 7 MB." });
   }
 
-  const prompt = "Read all text in the supplied medicine label or doctor's prescription views. Some views are enlarged overlapping crops of the same original page; combine them and never duplicate a medicine or create a separate item for each time slot. The prescription may be handwritten. Carefully inspect handwriting and printed text, including every distinct medicine line; do not stop after the first. Return the best candidate reading for each medicine name even when uncertain, with confidence reflecting legibility. Do not invent a medicine name: if no plausible candidate is visible, return an empty medicines array. Keep brand name as written. Include strength only if legible. Include active ingredient only if explicitly printed/readable; do not infer it from a brand. Preserve directions exactly in directions. For englishNote, interpret dose count, frequency, duration, meal instructions, and timing only when clearly legible. For a clearly written conventional three-part morning-afternoon-night schedule such as 1-0-0, 0-1-0, 0-0-1, 1-0-1, or 1-1-1, read each number as the dose count for that period, include the original notation and plain-language meaning, and use Multiple times • See instructions for multiple periods. Never invent a tablet, capsule, or pill unit unless explicitly written in the prescription. For example, when 1-0-1 is clear but no unit is written, say 1 dose in the morning and 1 dose at night (source notation: 1-0-1; dose unit not specified), not 1 tablet. Do not fill missing instructions from common practice. If unclear, say confirmation is needed and set timeSlot to Not specified. Otherwise use 08:00 AM • Morning, 01:30 PM • Afternoon, or 09:00 PM • Night only for a clear single slot, or Not specified. Set reminderTimeSuggestion to HH:mm only when that exact clock time is legible in this medicine's own original directions; otherwise use an empty string. Never invent or recommend a medication time. Every suggested time will require guide confirmation against the original. Translate only explicit instructions to Telugu without adding advice. Set directionConfidence from 0 to 100 based on legibility and interpretation certainty. Return recognizedText with visible text and exactly one medicine entry per distinct medicine, containing name, activeIngredient, strength, directions, confidence, englishNote, teluguNote, timeSlot, reminderTimeSuggestion, and directionConfidence.";
+  const prompt = "Read all text in the supplied medicine label or doctor's prescription views. Some views are enlarged overlapping crops of the same original page; combine them and never duplicate a medicine or create a separate item for each time slot. The prescription may be handwritten. Carefully inspect handwriting and printed text, including every distinct medicine line; do not stop after the first. Return the best candidate reading for each medicine name even when uncertain, with confidence reflecting legibility. Do not invent a medicine name: if no plausible candidate is visible, return an empty medicines array. Keep brand name as written. Include strength only if legible. Include active ingredient only if explicitly printed/readable; do not infer it from a brand. Preserve directions exactly in directions. For englishNote, interpret dose count, frequency, duration, meal instructions, and timing only when clearly legible. For a clearly written conventional three-part morning-afternoon-night schedule such as 1-0-0, 0-1-0, 0-0-1, 1-0-1, or 1-1-1, read each number as the dose count for that period, include the original notation and plain-language meaning, and use Multiple times • See instructions for multiple periods. Never invent a tablet, capsule, or pill unit unless explicitly written in the prescription. For example, when 1-0-1 is clear but no unit is written, say 1 dose in the morning and 1 dose at night (source notation: 1-0-1; dose unit not specified), not 1 tablet. Do not fill missing instructions from common practice. If unclear, say confirmation is needed and set timeSlot to Not specified. Otherwise use only Morning, Afternoon, Night, Multiple times • See instructions, or Not specified; do not attach an invented clock time to a period. Set reminderTimeSuggestion to HH:mm only when that exact clock time is legible in this medicine's own original directions; otherwise use an empty string. Never invent or recommend a medication time. Every suggested time will require guide confirmation against the original. Translate only explicit instructions to Telugu without adding advice. Set directionConfidence from 0 to 100 based on legibility and interpretation certainty. Return recognizedText with visible text and exactly one medicine entry per distinct medicine, containing name, activeIngredient, strength, directions, confidence, englishNote, teluguNote, timeSlot, reminderTimeSuggestion, and directionConfidence.";
 
   try {
     const providerResponse = await fetch(
@@ -1986,9 +2149,9 @@ app.post("/api/medicine/read-label", async (req, res) => {
         teluguNote: medicine.teluguNote.trim().slice(0, 500),
         reminderTimeSuggestion: medicine.reminderTimeSuggestion.trim().slice(0, 5),
         timeSlot: [
-          "08:00 AM • Morning",
-          "01:30 PM • Afternoon",
-          "09:00 PM • Night",
+          "Morning",
+          "Afternoon",
+          "Night",
           "Multiple times • See instructions",
           "Not specified"
         ].includes(medicine.timeSlot) ? medicine.timeSlot : "Not specified",
