@@ -34,10 +34,57 @@ function loadAlarmSettings() {
     return {
       soundEnabled: saved.soundEnabled !== false,
       vibrationEnabled: saved.vibrationEnabled !== false,
-      volume: Number.isFinite(saved.volume) ? Math.min(1, Math.max(0, saved.volume)) : 0.7
+      volume: Number.isFinite(saved.volume) ? Math.min(1, Math.max(0, saved.volume)) : 0.7,
+      tone: ["classic", "gentle", "chime", "pulse"].includes(saved.tone) ? saved.tone : "pulse"
     };
   } catch {
-    return { soundEnabled: true, vibrationEnabled: true, volume: 0.7 };
+    return { soundEnabled: true, vibrationEnabled: true, volume: 0.7, tone: "pulse" };
+  }
+}
+
+const ALARM_TONES = [
+  { id: "classic", label: "Classic", description: "Alternating clear two-note alarm" },
+  { id: "gentle", label: "Gentle", description: "Soft, lower-pitched chime" },
+  { id: "chime", label: "Chime", description: "Three rising bell-like notes" },
+  { id: "pulse", label: "Gentle chimes", description: "CareLoop supplied chime recording" }
+];
+
+function normalizeAlarmSettings(value, fallback = {
+  soundEnabled: true,
+  vibrationEnabled: true,
+  volume: 0.7,
+  tone: "pulse"
+}) {
+  const saved = value && typeof value === "object" ? value : {};
+  return {
+    soundEnabled: typeof saved.soundEnabled === "boolean" ? saved.soundEnabled : fallback.soundEnabled,
+    vibrationEnabled: typeof saved.vibrationEnabled === "boolean" ? saved.vibrationEnabled : fallback.vibrationEnabled,
+    volume: Number.isFinite(saved.volume) ? Math.min(1, Math.max(0, saved.volume)) : fallback.volume,
+    tone: ALARM_TONES.some((tone) => tone.id === saved.tone) ? saved.tone : fallback.tone
+  };
+}
+
+function playToneSequence(context, toneId, volume) {
+  const sequences = {
+    classic: [{ frequency: 880, duration: 0.22 }, { frequency: 660, duration: 0.22 }],
+    gentle: [{ frequency: 523, duration: 0.28, type: "triangle" }, { frequency: 587, duration: 0.34, type: "triangle" }],
+    chime: [{ frequency: 523, duration: 0.2, type: "triangle" }, { frequency: 659, duration: 0.2, type: "triangle" }, { frequency: 784, duration: 0.36, type: "triangle" }],
+    pulse: [{ frequency: 988, duration: 0.16, type: "square" }, { frequency: 784, duration: 0.16, type: "square" }, { frequency: 988, duration: 0.16, type: "square" }]
+  };
+  let startAt = context.currentTime;
+  for (const note of sequences[toneId] || sequences.classic) {
+    const oscillator = context.createOscillator();
+    const gain = context.createGain();
+    const endAt = startAt + note.duration;
+    oscillator.type = note.type || "sine";
+    oscillator.frequency.setValueAtTime(note.frequency, startAt);
+    gain.gain.setValueAtTime(Math.max(0.001, Math.min(0.85, volume * 0.85)), startAt);
+    gain.gain.exponentialRampToValueAtTime(0.001, endAt);
+    oscillator.connect(gain);
+    gain.connect(context.destination);
+    oscillator.start(startAt);
+    oscillator.stop(endAt + 0.02);
+    startAt = endAt + 0.06;
   }
 }
 
@@ -60,6 +107,90 @@ function buildErQrPayload(patient) {
     `Meds: ${safeField(medications || "None recorded")}`,
     `Guide: ${safeField(guideName)} ${safeField(guidePhone)}`
   ].join(" | ");
+}
+
+function AlarmSettingsDialog({
+  settings,
+  onSettingsChange,
+  onPreview,
+  onTest,
+  onClose,
+  message,
+  messageIsError,
+  audioSupported,
+  installMessage
+}) {
+  return (
+    <div className="fixed inset-0 z-[90] flex items-center justify-center bg-darkgreen/70 p-3 sm:p-6" role="presentation">
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="alarm-settings-title"
+        className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-3xl bg-pure p-5 shadow-2xl sm:p-7"
+      >
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <p className="text-sm font-extrabold uppercase tracking-wide text-primary">Personalize reminders</p>
+            <h2 id="alarm-settings-title" className="mt-1 text-2xl font-extrabold text-darkgreen">Alarm settings</h2>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Close alarm settings" className="rounded-xl border border-secondary px-3 py-2 font-bold text-darkgreen">Close</button>
+        </div>
+
+        <div className="mt-5">
+          <h3 className="font-extrabold text-darkgreen">Choose your default tone</h3>
+          <p className="mt-1 text-sm text-darkgreen/70">Select a tone and preview it before saving.</p>
+          <div className="mt-3 space-y-2">
+            {ALARM_TONES.map((tone) => (
+              <div key={tone.id} className={`flex items-center justify-between gap-3 rounded-2xl border p-3 ${settings.tone === tone.id ? "border-primary bg-sage" : "border-secondary/50"}`}>
+                <label className="flex min-w-0 flex-1 items-center gap-3">
+                  <input
+                    type="radio"
+                    name="alarm-tone"
+                    value={tone.id}
+                    checked={settings.tone === tone.id}
+                    onChange={() => onSettingsChange({ ...settings, tone: tone.id })}
+                    className="accent-primary"
+                  />
+                  <span className="min-w-0">
+                    <span className="block font-bold text-darkgreen">{tone.label}{settings.tone === tone.id ? " · Selected" : ""}</span>
+                    <span className="block text-xs text-darkgreen/70">{tone.description}</span>
+                  </span>
+                </label>
+                <button type="button" onClick={() => onPreview(tone.id)} disabled={!audioSupported} className="shrink-0 rounded-xl border border-primary px-3 py-2 text-sm font-bold text-darkgreen disabled:opacity-50">
+                  Preview
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="mt-5 grid gap-4 rounded-2xl bg-cream p-4">
+          <label className="flex items-center gap-3 text-sm font-bold text-darkgreen">
+            <input type="checkbox" checked={settings.soundEnabled} onChange={(event) => onSettingsChange({ ...settings, soundEnabled: event.target.checked })} className="accent-primary" />
+            Alarm sound enabled
+          </label>
+          <label className="flex items-center gap-3 text-sm font-bold text-darkgreen">
+            <input type="checkbox" checked={settings.vibrationEnabled} onChange={(event) => onSettingsChange({ ...settings, vibrationEnabled: event.target.checked })} className="accent-primary" />
+            Vibration enabled where supported
+          </label>
+          <label className="flex items-center gap-3 text-sm font-bold text-darkgreen">
+            Volume
+            <input type="range" min="0" max="1" step="0.05" value={settings.volume} onChange={(event) => onSettingsChange({ ...settings, volume: Number(event.target.value) })} aria-label="Alarm volume" className="w-full accent-primary" />
+          </label>
+        </div>
+
+        <div className="mt-5 flex flex-wrap items-center gap-3">
+          <button type="button" onClick={onTest} className="rounded-xl bg-primary px-4 py-3 font-extrabold text-pure">Test alarm</button>
+          {!audioSupported && <p className="text-sm text-darkgreen/70">This browser does not support Web Audio. Push notification sounds are controlled by your device.</p>}
+          {audioSupported && <p className="text-sm text-darkgreen/70">Preview or test once to allow audio playback. Volume applies to in-app alarms.</p>}
+        </div>
+        {message && <p role={messageIsError ? "alert" : "status"} className={`mt-4 rounded-xl px-3 py-2.5 text-sm font-bold ${messageIsError ? "bg-red-50 text-emergency" : "bg-sage text-primary"}`}>{message}</p>}
+        <p className="mt-4 text-xs leading-relaxed text-darkgreen/65">The selected tone and preferences save to this patient profile. Browser or operating-system settings may override sound and vibration, especially in the background.</p>
+        <p className="mt-2 text-xs leading-relaxed text-darkgreen/65">For iPhone/iPad, use Safari Share → Add to Home Screen. On Android Chrome, use the browser menu → Install app. Installation and push require HTTPS.</p>
+        {installMessage && <p className="mt-2 text-xs font-bold text-primary" role="status">{installMessage}</p>}
+      </section>
+    </div>
+  );
 }
 
 function MedicationAlarmDialog({ alarms, onAction, busy, error }) {
@@ -93,7 +224,9 @@ function MedicationAlarmDialog({ alarms, onAction, busy, error }) {
                     {busy === alarm.key ? "Saving..." : "Taken"}
                   </button>
                   <button type="button" disabled={busy === alarm.key} onClick={() => onAction(alarm, "snooze", 5)} className="rounded-xl border-2 border-primary px-3 py-3 font-extrabold text-darkgreen disabled:opacity-60">Snooze 5 min</button>
-                  <button type="button" disabled={busy === alarm.key} onClick={() => onAction(alarm, "snooze", 10)} className="col-span-2 rounded-xl border border-secondary px-3 py-2.5 text-sm font-bold text-darkgreen disabled:opacity-60">Snooze 10 min</button>
+                  <button type="button" disabled={busy === alarm.key} onClick={() => onAction(alarm, "snooze", 10)} className="rounded-xl border border-secondary px-3 py-2.5 text-sm font-bold text-darkgreen disabled:opacity-60">Snooze 10 min</button>
+                  <button type="button" disabled={busy === alarm.key} onClick={() => onAction(alarm, "snooze", 15)} className="rounded-xl border border-secondary px-3 py-2.5 text-sm font-bold text-darkgreen disabled:opacity-60">Snooze 15 min</button>
+                  <button type="button" disabled={busy === alarm.key} onClick={() => onAction(alarm, "dismiss")} className="col-span-2 rounded-xl border border-emergency px-3 py-2.5 text-sm font-bold text-emergency disabled:opacity-60">Dismiss this reminder</button>
                 </div>
               )}
             </article>
@@ -109,6 +242,7 @@ function LoginPage({ authError, hasAuthSession, onSignIn, onSignUp, onSignOut })
   const [role, setRole] = useState("guide");
   const [mode, setMode] = useState("sign-in");
   const [username, setUsername] = useState("");
+  const [guideUsername, setGuideUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -126,7 +260,7 @@ function LoginPage({ authError, hasAuthSession, onSignIn, onSignUp, onSignOut })
         setNotice("Patient Guide account created. Sign in with your username and password.");
         setMode("sign-in");
       } else {
-        await onSignIn(username.trim().toLowerCase(), password, role);
+        await onSignIn(username.trim().toLowerCase(), password, role, guideUsername.trim().toLowerCase());
       }
     } catch (submitError) {
       setError(getErrorMessage(submitError));
@@ -180,8 +314,24 @@ function LoginPage({ authError, hasAuthSession, onSignIn, onSignUp, onSignOut })
           </div>
         ) : (
         <form onSubmit={submit} className="space-y-4">
+          {role === "patient" && (
+            <label className="block space-y-1.5">
+              <span className="text-sm font-bold text-darkgreen">Patient Guide username</span>
+              <input
+                autoComplete="username"
+                required
+                minLength={3}
+                maxLength={30}
+                pattern="[a-zA-Z0-9._-]{3,30}"
+                value={guideUsername}
+                onChange={(event) => setGuideUsername(event.target.value)}
+                className="w-full rounded-xl border border-secondary/60 px-4 py-3 bg-cream"
+                placeholder="The Guide who created this patient account"
+              />
+            </label>
+          )}
           <label className="block space-y-1.5">
-            <span className="text-sm font-bold text-darkgreen">Username</span>
+            <span className="text-sm font-bold text-darkgreen">{role === "guide" ? "Guide username" : "Patient username"}</span>
             <input
               autoComplete="username"
               required
@@ -272,7 +422,7 @@ function AddPatientDialog({ onClose, onPatientAdded }) {
       return;
     }
     if (existingPatients.some((item) => item.username?.toLowerCase() === username)) {
-      setError("That username is already linked to a patient.");
+      setError("A patient with this username already exists under your Guide account.");
       return;
     }
 
@@ -309,7 +459,7 @@ function AddPatientDialog({ onClose, onPatientAdded }) {
           <div>
             <p className="text-xs uppercase tracking-wider font-extrabold text-primary">Patient Guide</p>
             <h2 id="add-patient-heading" className="text-2xl font-extrabold text-darkgreen mt-1">Add a patient</h2>
-            <p className="text-sm text-darkgreen/70 mt-1">This creates the patient account and profile. Share their sign-in details securely.</p>
+            <p className="text-sm text-darkgreen/70 mt-1">This creates a separate patient profile for your Guide account. Patient usernames may be reused by other Guides.</p>
           </div>
           <button type="button" onClick={onClose} aria-label="Close" className="rounded-xl px-3 py-2 font-extrabold hover:bg-sage">✕</button>
         </div>
@@ -386,6 +536,10 @@ export default function App() {
   const [activeAlarms, setActiveAlarms] = useState([]);
   const [alarmSettings, setAlarmSettings] = useState(loadAlarmSettings);
   const [alarmSettingsOpen, setAlarmSettingsOpen] = useState(false);
+  const [alarmSettingsReadyFor, setAlarmSettingsReadyFor] = useState("");
+  const [alarmSettingsDirty, setAlarmSettingsDirty] = useState(false);
+  const [alarmSettingsSaveState, setAlarmSettingsSaveState] = useState("");
+  const [alarmSettingsSaveError, setAlarmSettingsSaveError] = useState(false);
   const [alarmBusy, setAlarmBusy] = useState("");
   const [alarmError, setAlarmError] = useState("");
   const [alarmTestActive, setAlarmTestActive] = useState(false);
@@ -395,7 +549,11 @@ export default function App() {
   const firedOccurrencesRef = useRef(new Set());
   const localSnoozesRef = useRef([]);
   const audioContextRef = useRef(null);
+  const alarmSampleBufferRef = useRef(null);
+  const alarmSamplePlaybackRef = useRef(null);
   const testAlarmTimeoutRef = useRef(null);
+  const preferenceSaveSequenceRef = useRef(0);
+  const preferenceSaveQueueRef = useRef(Promise.resolve());
 
   authSessionRef.current = authSession;
 
@@ -469,6 +627,73 @@ export default function App() {
       console.warn("[CareLoop] Could not save alarm preferences:", error?.name || "Error");
     }
   }, [alarmSettings]);
+
+  useEffect(() => {
+    if (session?.role !== "patient" || !session.patientId) {
+      setAlarmSettingsReadyFor("");
+      return;
+    }
+    const patient = window.CareLoop?.getPatients()?.[session.patientId];
+    setAlarmSettings(normalizeAlarmSettings(patient?.medicationAlarmPreferences));
+    setAlarmSettingsDirty(false);
+    setAlarmSettingsSaveState("");
+    setAlarmSettingsSaveError(false);
+    setAlarmSettingsReadyFor(session.patientId);
+  }, [session]);
+
+  useEffect(() => {
+    const sequence = ++preferenceSaveSequenceRef.current;
+    if (
+      session?.role !== "patient" ||
+      !session.patientId ||
+      alarmSettingsReadyFor !== session.patientId ||
+      !alarmSettingsDirty
+    ) return undefined;
+
+    const timer = window.setTimeout(() => {
+      const save = async () => {
+        if (sequence !== preferenceSaveSequenceRef.current) return;
+        const patient = window.CareLoop?.getPatients()?.[session.patientId];
+        if (!patient) {
+          setAlarmSettingsSaveState("Patient data is not available; alarm preferences were not saved.");
+          setAlarmSettingsSaveError(true);
+          return;
+        }
+        setAlarmSettingsSaveState("Saving preferences...");
+        setAlarmSettingsSaveError(false);
+        try {
+          const updatedPatient = {
+            ...patient,
+            medicationAlarmPreferences: alarmSettings
+          };
+          const { error } = await supabase.rpc("save_patient_data", {
+            p_patient_id: session.patientId,
+            p_data: updatedPatient
+          });
+          if (sequence !== preferenceSaveSequenceRef.current) return;
+          if (error) throw error;
+          window.CareLoop?.updatePatientData(session.patientId, updatedPatient);
+          setAlarmSettingsDirty(false);
+          setAlarmSettingsSaveState("Preferences saved to this patient profile.");
+        } catch (error) {
+          if (sequence !== preferenceSaveSequenceRef.current) return;
+          console.error("[CareLoop] Could not save medication alarm preferences:", error?.message || error);
+          setAlarmSettingsSaveState(`Could not save preferences: ${error?.message || getErrorMessage(error)}`);
+          setAlarmSettingsSaveError(true);
+        }
+      };
+      preferenceSaveQueueRef.current = preferenceSaveQueueRef.current
+        .catch((error) => {
+          console.error("[CareLoop] Previous alarm preference save failed:", error?.message || error);
+          setAlarmSettingsSaveState("A previous preference save failed; retry by changing a setting.");
+          setAlarmSettingsSaveError(true);
+        })
+        .then(save);
+    }, 450);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [alarmSettings, alarmSettingsDirty, alarmSettingsReadyFor, session]);
 
   useEffect(() => {
     if (session?.role !== "patient" || !session.patientId) {
@@ -556,47 +781,67 @@ export default function App() {
 
   useEffect(() => {
     if (!activeAlarms.length && !alarmTestActive) {
-      if ("vibrate" in navigator) navigator.vibrate(0);
       return undefined;
     }
 
     let soundTimer;
     let vibrationTimer;
+    let vibrationStarted = false;
+    let active = true;
+    let sampleUnavailable = false;
+    let samplePending = false;
     const context = audioContextRef.current;
     function playAlarmTone() {
       if (!context || context.state !== "running" || !alarmSettings.soundEnabled) return;
-      const oscillator = context.createOscillator();
-      const gain = context.createGain();
-      oscillator.type = "sine";
-      oscillator.frequency.setValueAtTime(880, context.currentTime);
-      oscillator.frequency.setValueAtTime(660, context.currentTime + 0.18);
-      gain.gain.setValueAtTime(Math.max(0.001, alarmSettings.volume * 0.18), context.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, context.currentTime + 0.55);
-      oscillator.connect(gain);
-      gain.connect(context.destination);
-      oscillator.start();
-      oscillator.stop(context.currentTime + 0.56);
+      if (alarmSettings.tone === "pulse" && !sampleUnavailable) {
+        if (samplePending) return;
+        samplePending = true;
+        loadAlarmSample(context).then((buffer) => {
+          samplePending = false;
+          if (active && context.state === "running") {
+            playAlarmSample(context, buffer, alarmSettings.volume);
+          }
+        }).catch((error) => {
+          samplePending = false;
+          if (!active) return;
+          sampleUnavailable = true;
+          console.error("[CareLoop] Could not load supplied alarm recording:", error?.message || error);
+          setAlarmSettingsSaveState("Could not load the chime recording; using a built-in tone instead.");
+          setAlarmSettingsSaveError(true);
+          playToneSequence(context, "chime", alarmSettings.volume);
+        });
+        return;
+      }
+      playToneSequence(context, sampleUnavailable ? "chime" : alarmSettings.tone, alarmSettings.volume);
     }
 
     if (alarmSettings.soundEnabled && context?.state === "running") {
       playAlarmTone();
-      soundTimer = window.setInterval(playAlarmTone, 1_200);
+      soundTimer = window.setInterval(playAlarmTone, alarmSettings.tone === "pulse" ? 4_000 : 1_400);
     }
     if (alarmSettings.vibrationEnabled && "vibrate" in navigator) {
-      navigator.vibrate([300, 180, 300]);
-      vibrationTimer = window.setInterval(() => navigator.vibrate([300, 180, 300]), 1_600);
+      try {
+        vibrationStarted = navigator.vibrate([300, 180, 300]) !== false;
+        if (vibrationStarted) {
+          vibrationTimer = window.setInterval(() => navigator.vibrate([300, 180, 300]), 1_600);
+        }
+      } catch (error) {
+        console.warn("[CareLoop] Vibration is unavailable:", error?.name || "Error");
+      }
     }
 
     return () => {
+      active = false;
       window.clearInterval(soundTimer);
       window.clearInterval(vibrationTimer);
-      if ("vibrate" in navigator) navigator.vibrate(0);
+      stopAlarmSample();
+      if (vibrationStarted && "vibrate" in navigator) navigator.vibrate(0);
     };
   }, [activeAlarms.length, alarmTestActive, alarmSettings, audioReady]);
 
   useEffect(() => () => {
     window.clearTimeout(testAlarmTimeoutRef.current);
-    if ("vibrate" in navigator) navigator.vibrate(0);
+    stopAlarmSample();
     audioContextRef.current?.close();
   }, []);
 
@@ -640,7 +885,7 @@ export default function App() {
         if (!response.ok) {
           throw new Error(result.error || "Could not create this patient account.");
         }
-        return;
+        return result.patient || { ...patient, id: result.patientId };
       }
 
       const result = await supabase.rpc("save_patient_data", {
@@ -730,17 +975,27 @@ export default function App() {
         claimPasswordRef.current = null;
       }
 
-      let patientQuery = supabase.from("patients").select("id, patient_username, data");
       let patientId = null;
+      let patientQuery = supabase.from("patients").select("id, patient_username, data");
       if (profile.role === "guide") {
         patientQuery = patientQuery.eq("owner_id", authSession.user.id);
       } else {
-        const { data: claimedPatientId, error: claimError } = await supabase.rpc("claim_careloop_patient", {
-          p_invite_password: claimPasswordRef.current
-        });
-        if (claimError) throw claimError;
-        claimPasswordRef.current = null;
-        patientId = claimedPatientId;
+        const { data: linkedPatient, error: linkedPatientError } = await supabase
+          .from("patients")
+          .select("id")
+          .eq("patient_user_id", authSession.user.id)
+          .maybeSingle();
+        if (linkedPatientError) throw linkedPatientError;
+        if (linkedPatient) {
+          patientId = linkedPatient.id;
+        } else {
+          const { data: claimedPatientId, error: claimError } = await supabase.rpc("claim_careloop_patient", {
+            p_invite_password: claimPasswordRef.current
+          });
+          if (claimError) throw claimError;
+          claimPasswordRef.current = null;
+          patientId = claimedPatientId;
+        }
         patientQuery = patientQuery.eq("patient_user_id", authSession.user.id);
       }
 
@@ -760,7 +1015,7 @@ export default function App() {
       });
 
       if (profile.role === "patient" && patients.length === 0) {
-        throw new Error("No patient profile is linked to this username. Ask your guide to add this exact username.");
+        throw new Error("No patient profile was found. Check the Guide and patient usernames, or ask the Guide to add this patient.");
       }
       if (!active) return;
 
@@ -808,10 +1063,29 @@ export default function App() {
     }
   }, [session]);
 
-  async function signIn(username, password, role) {
+  async function signIn(username, password, role, guideUsername) {
     if (!supabase) throw new Error("Supabase is not configured.");
     requestedRoleRef.current = role;
     claimPasswordRef.current = password;
+    if (role === "patient") {
+      try {
+        const response = await fetch("/api/auth/patient-sign-in", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ guideUsername, patientUsername: username, password })
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "Could not sign in to the patient account.");
+        const { error } = await supabase.auth.setSession(result.session);
+        if (error) throw error;
+        return;
+      } catch (error) {
+        requestedRoleRef.current = null;
+        claimPasswordRef.current = null;
+        throw error;
+      }
+    }
+
     const { error } = await supabase.auth.signInWithPassword({
       email: usernameAuthEmail(username),
       password
@@ -851,13 +1125,87 @@ export default function App() {
     setSession(null);
   }
 
+  function changeAlarmSettings(nextSettings) {
+    setAlarmSettingsDirty(true);
+    setAlarmSettings(nextSettings);
+  }
+
+  async function loadAlarmSample(context) {
+    if (!alarmSampleBufferRef.current) {
+      const request = fetch("/medication-alarm.wav")
+        .then((response) => {
+          if (!response.ok) throw new Error(`Alarm recording request failed (${response.status}).`);
+          return response.arrayBuffer();
+        })
+        .then((audioData) => context.decodeAudioData(audioData));
+      alarmSampleBufferRef.current = request;
+      request.catch(() => {
+        if (alarmSampleBufferRef.current === request) alarmSampleBufferRef.current = null;
+      });
+    }
+    return alarmSampleBufferRef.current;
+  }
+
+  function stopAlarmSample() {
+    const playback = alarmSamplePlaybackRef.current;
+    if (!playback) return;
+    alarmSamplePlaybackRef.current = null;
+    if (!playback.ended) playback.source.stop();
+  }
+
+  function playAlarmSample(context, buffer, volume) {
+    stopAlarmSample();
+    const source = context.createBufferSource();
+    const gain = context.createGain();
+    source.buffer = buffer;
+    gain.gain.setValueAtTime(Math.max(0.001, Math.min(1, volume * 1.4)), context.currentTime);
+    source.connect(gain);
+    gain.connect(context.destination);
+    const playback = { source, ended: false };
+    source.onended = () => {
+      playback.ended = true;
+      if (alarmSamplePlaybackRef.current === playback) alarmSamplePlaybackRef.current = null;
+    };
+    alarmSamplePlaybackRef.current = playback;
+    source.start();
+  }
+
   function unlockAlarmAudio() {
     const AudioContextType = window.AudioContext || window.webkitAudioContext;
-    if (!AudioContextType) return;
-    if (!audioContextRef.current) audioContextRef.current = new AudioContextType();
-    audioContextRef.current.resume().then(() => setAudioReady(true)).catch((error) => {
-      console.warn("[CareLoop] Could not start alarm audio:", error?.name || "Error");
-    });
+    if (!AudioContextType) return false;
+    try {
+      if (!audioContextRef.current) audioContextRef.current = new AudioContextType();
+      audioContextRef.current.resume().then(() => setAudioReady(true)).catch((error) => {
+        console.warn("[CareLoop] Could not start alarm audio:", error?.name || "Error");
+        setAlarmSettingsSaveState("Tap Preview or Test alarm again to allow audio playback.");
+        setAlarmSettingsSaveError(true);
+      });
+      return true;
+    } catch (error) {
+      console.warn("[CareLoop] Could not create alarm audio:", error?.name || "Error");
+      setAlarmSettingsSaveState("Audio playback is not available in this browser.");
+      setAlarmSettingsSaveError(true);
+      return false;
+    }
+  }
+
+  async function previewAlarmTone(toneId) {
+    if (!unlockAlarmAudio() || !audioContextRef.current) return;
+    try {
+      if (toneId === "pulse") {
+        const buffer = await loadAlarmSample(audioContextRef.current);
+        playAlarmSample(audioContextRef.current, buffer, alarmSettings.volume);
+      } else {
+        stopAlarmSample();
+        playToneSequence(audioContextRef.current, toneId, alarmSettings.volume);
+      }
+      setAlarmSettingsSaveState(`Previewing ${ALARM_TONES.find((tone) => tone.id === toneId)?.label || "alarm"} tone.`);
+      setAlarmSettingsSaveError(false);
+    } catch (error) {
+      console.error("[CareLoop] Alarm tone preview failed:", error?.message || error);
+      setAlarmSettingsSaveState("Could not preview this tone. Try another tone or test again.");
+      setAlarmSettingsSaveError(true);
+    }
   }
 
   function startAlarmTest() {
@@ -901,7 +1249,7 @@ export default function App() {
           ...(signedPushAction ? {} : { Authorization: `Bearer ${authSession.access_token}` })
         },
         body: JSON.stringify(signedPushAction
-          ? { token: alarm.actionToken, action }
+          ? { token: alarm.actionToken, action, snoozeMinutes }
           : {
               medicationId: alarm.medicationId,
               localDate: alarm.localDate,
@@ -1062,10 +1410,10 @@ export default function App() {
   }
 
   async function handlePatientAdded(patient, invitePassword) {
-    await window.CareLoop.addPatient(patient, invitePassword);
+    const addedPatient = await window.CareLoop.addPatient(patient, invitePassword);
     setPatientCount(Object.keys(window.CareLoop.getPatients()).length);
     setShowAddPatient(false);
-    window.CareLoop.selectPatient(patient.id);
+    window.CareLoop.selectPatient(addedPatient.id);
   }
 
   return (
@@ -1121,30 +1469,6 @@ export default function App() {
               {pushError || pushMessage}
             </p>
           )}
-          {session.role === "patient" && alarmSettingsOpen && (
-            <section className="w-full rounded-2xl border border-secondary/60 bg-cream p-4" aria-label="Medication alarm settings">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="flex items-center gap-2 text-sm font-bold text-darkgreen">
-                  <input type="checkbox" checked={alarmSettings.soundEnabled} onChange={(event) => setAlarmSettings((settings) => ({ ...settings, soundEnabled: event.target.checked }))} />
-                  Alarm sound enabled
-                </label>
-                <label className="flex items-center gap-2 text-sm font-bold text-darkgreen">
-                  <input type="checkbox" checked={alarmSettings.vibrationEnabled} onChange={(event) => setAlarmSettings((settings) => ({ ...settings, vibrationEnabled: event.target.checked }))} />
-                  Vibration enabled (if supported)
-                </label>
-                <label className="flex items-center gap-3 text-sm font-bold text-darkgreen sm:col-span-2">
-                  Volume
-                  <input type="range" min="0" max="1" step="0.05" value={alarmSettings.volume} onChange={(event) => setAlarmSettings((settings) => ({ ...settings, volume: Number(event.target.value) }))} aria-label="Alarm volume" className="w-full accent-primary" />
-                </label>
-              </div>
-              <div className="mt-3 flex flex-wrap items-center gap-3">
-                <button type="button" onClick={startAlarmTest} className="rounded-xl bg-primary px-4 py-2.5 text-sm font-extrabold text-pure">Test alarm</button>
-                <p className="text-xs text-darkgreen/75">Tap to unlock audio; the test stops automatically after 15 seconds.</p>
-              </div>
-              {installMessage && <p className="mt-3 text-xs font-bold text-primary" role="status">{installMessage}</p>}
-              <p className="mt-2 text-xs leading-relaxed text-darkgreen/70">For iPhone/iPad, use Safari Share → Add to Home Screen. On Android Chrome, use the browser menu → Install app. Installation and push require HTTPS.</p>
-            </section>
-          )}
         </div>
       )}
 
@@ -1185,6 +1509,19 @@ export default function App() {
         <ErQrScannerModal
           onClose={() => setShowErQrScanner(false)}
           demoPayload={erQrPayload}
+        />
+      )}
+      {session?.role === "patient" && alarmSettingsOpen && (
+        <AlarmSettingsDialog
+          settings={alarmSettings}
+          onSettingsChange={changeAlarmSettings}
+          onPreview={previewAlarmTone}
+          onTest={startAlarmTest}
+          onClose={() => setAlarmSettingsOpen(false)}
+          message={alarmSettingsSaveState}
+          messageIsError={alarmSettingsSaveError}
+          audioSupported={Boolean(window.AudioContext || window.webkitAudioContext)}
+          installMessage={installMessage}
         />
       )}
       {session?.role === "patient" && (

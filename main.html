@@ -1268,10 +1268,15 @@
         if (typeof persistPatientHandler !== "function") {
           throw new Error("Patient data storage is not ready. Please try again.");
         }
-        await persistPatientHandler(patient, true, invitePassword);
-        patientsDB[patient.id] = patient;
-        if (!activePatientKey) activePatientKey = patient.id;
+        const persistedPatient = await persistPatientHandler(patient, true, invitePassword);
+        const addedPatient = persistedPatient || patient;
+        if (patientsDB[addedPatient.id]) {
+          throw new Error("This patient profile is already in this Guide's list.");
+        }
+        patientsDB[addedPatient.id] = addedPatient;
+        if (!activePatientKey) activePatientKey = addedPatient.id;
         renderWorkspace();
+        return addedPatient;
       }
     };
 

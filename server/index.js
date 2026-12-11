@@ -18,6 +18,7 @@ const apiKey = process.env.GEMINI_API_KEY;
 const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const supabasePublishableKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 const vapidPublicKey = process.env.VAPID_PUBLIC_KEY || "";
 const vapidPrivateKey = process.env.VAPID_PRIVATE_KEY || "";
 const vapidSubject = process.env.VAPID_SUBJECT || "";
@@ -55,6 +56,23 @@ function rollbackCreatedAuthUser(userId) {
       console.error("Could not roll back Supabase Auth user:", error.message);
     }
   });
+}
+
+async function authenticatePatientAccount(email, password) {
+  if (!supabaseUrl || !supabasePublishableKey) {
+    throw new Error("Supabase publishable key is not configured for patient authentication.");
+  }
+  const authClient = createClient(supabaseUrl, supabasePublishableKey, {
+    auth: {
+      autoRefreshToken: false,
+      persistSession: false
+    }
+  });
+  const { data, error } = await authClient.auth.signInWithPassword({
+    email,
+    password
+  });
+  return error ? null : data;
 }
 
 if (pushConfigured) {
@@ -293,9 +311,9 @@ async function saveReminderAction({
     : null;
   const rows = (subscriptions || []).map(({ id: subscriptionId }) => ({
     ...makeReminderDelivery(subscriptionId, patient.id, medicationId, localDate, reminderTime, timeZone),
-    delivery_status: action === "taken" ? "taken" : "snoozed",
+    delivery_status: action === "taken" ? "taken" : action === "dismiss" ? "dismissed" : "snoozed",
     snoozed_until: snoozedUntil,
-    acknowledged_at: action === "taken" ? now.toISOString() : null,
+    acknowledged_at: action === "snooze" ? null : now.toISOString(),
     action_token_id: null,
     lease_token: null,
     lease_until: null
@@ -704,8 +722,8 @@ app.post("/api/reminders/action", async (req, res) => {
     !isValidLocalDate(localDate) ||
     !isReminderTime(reminderTime) ||
     !isValidTimeZone(timezone) ||
-    !["taken", "snooze"].includes(action) ||
-    (action === "snooze" && ![5, 10].includes(snoozeMinutes))
+    !["taken", "snooze", "dismiss"].includes(action) ||
+    (action === "snooze" && ![5, 10, 15].includes(snoozeMinutes))
   ) {
     return res.status(400).json({ error: "The reminder action details are invalid." });
   }
@@ -740,8 +758,13 @@ app.post("/api/push/action", async (req, res) => {
     return res.status(503).json({ error: "Supabase server credentials are not configured." });
   }
   const action = req.body?.action;
+  const snoozeMinutes = req.body?.snoozeMinutes ?? 5;
   const claims = verifyReminderActionToken(req.body?.token);
-  if (!claims || !["taken", "snooze"].includes(action)) {
+  if (
+    !claims ||
+    !["taken", "snooze", "dismiss"].includes(action) ||
+    (action === "snooze" && ![5, 10, 15].includes(snoozeMinutes))
+  ) {
     return res.status(401).json({ error: "This reminder action is invalid or expired." });
   }
   if (
@@ -818,7 +841,7 @@ app.post("/api/push/action", async (req, res) => {
     reminderTime: claims.reminderTime,
     timeZone: claims.timezone,
     action,
-    snoozeMinutes: 5
+    snoozeMinutes
   });
   if (result.error) return res.status(result.status).json({ error: result.error });
   let patientData;
@@ -928,7 +951,8 @@ async function runMedicationReminderSweep() {
                 if (
                   existing.delivery_status === "snoozed" ||
                   existing.delivery_status === "sent" ||
-                  existing.delivery_status === "taken"
+                  existing.delivery_status === "taken" ||
+                  existing.delivery_status === "dismissed"
                 ) {
                   stats.duplicateOccurrences += 1;
                   continue;
@@ -1387,6 +1411,133 @@ app.post("/api/auth/create-guide", async (req, res) => {
   }
 });
 
+app.post("/api/auth/patient-sign-in", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  if (!supabaseAdmin || !supabasePublishableKey) {
+    return res.status(503).json({ error: "Patient sign-in is not configured on the server." });
+  }
+
+  const guideUsername = typeof req.body?.guideUsername === "string"
+    ? req.body.guideUsername.trim().toLowerCase()
+    : "";
+  const patientUsername = typeof req.body?.patientUsername === "string"
+    ? req.body.patientUsername.trim().toLowerCase()
+    : "";
+  const password = req.body?.password;
+  if (!isValidUsername(guideUsername) || !isValidUsername(patientUsername) || !isValidPassword(password)) {
+    return res.status(400).json({ error: "Enter the Guide username, patient username, and password." });
+  }
+
+  try {
+    const { data: guideProfile, error: guideError } = await supabaseAdmin
+      .from("profiles")
+      .select("id")
+      .eq("username", guideUsername)
+      .eq("role", "guide")
+      .maybeSingle();
+    if (guideError) {
+      console.error("Could not look up Guide for patient sign-in:", guideError.message);
+      return res.status(502).json({ error: "Could not verify the Guide account." });
+    }
+
+    const { data: patient, error: patientError } = guideProfile
+      ? await supabaseAdmin
+        .from("patients")
+        .select("id, patient_user_id")
+        .eq("owner_id", guideProfile.id)
+        .eq("patient_username", patientUsername)
+        .maybeSingle()
+      : { data: null, error: null };
+    if (patientError) {
+      console.error("Could not look up patient for sign-in:", patientError.message);
+      return res.status(502).json({ error: "Could not verify the patient account." });
+    }
+    if (!patient) {
+      return res.status(401).json({ error: "The Guide, patient username, or password is incorrect." });
+    }
+
+    let patientUserId = patient.patient_user_id;
+    if (!patientUserId) {
+      const { data: legacyProfile, error: legacyProfileError } = await supabaseAdmin
+        .from("profiles")
+        .select("id")
+        .eq("username", patientUsername)
+        .eq("role", "patient")
+        .maybeSingle();
+      if (legacyProfileError) {
+        console.error("Could not look up legacy patient login:", legacyProfileError.message);
+        return res.status(502).json({ error: "Could not verify the patient account." });
+      }
+      patientUserId = legacyProfile?.id;
+    }
+    if (!patientUserId) {
+      return res.status(401).json({ error: "The Guide, patient username, or password is incorrect." });
+    }
+
+    const { data: patientProfile, error: patientProfileError } = await supabaseAdmin
+      .from("profiles")
+      .select("role")
+      .eq("id", patientUserId)
+      .maybeSingle();
+    if (patientProfileError) {
+      console.error("Could not verify patient account role:", patientProfileError.message);
+      return res.status(502).json({ error: "Could not verify the patient account." });
+    }
+    if (patientProfile?.role !== "patient") {
+      return res.status(401).json({ error: "The Guide, patient username, or password is incorrect." });
+    }
+
+    const { data: authUserData, error: authUserError } = await supabaseAdmin.auth.admin.getUserById(patientUserId);
+    if (authUserError || !authUserData?.user?.email) {
+      if (authUserError) console.error("Could not load patient Auth account:", authUserError.message);
+      return res.status(401).json({ error: "The Guide, patient username, or password is incorrect." });
+    }
+
+    const authResult = await authenticatePatientAccount(authUserData.user.email, password);
+    if (!authResult?.session) {
+      return res.status(401).json({ error: "The Guide, patient username, or password is incorrect." });
+    }
+
+    if (!patient.patient_user_id) {
+      const { data: claimedPatient, error: claimError } = await supabaseAdmin
+        .from("patients")
+        .update({ patient_user_id: patientUserId, invite_password_hash: null })
+        .eq("id", patient.id)
+        .is("patient_user_id", null)
+        .select("patient_user_id")
+        .maybeSingle();
+      if (claimError) {
+        console.error("Could not finish patient account association:", claimError.message);
+        return res.status(502).json({ error: "Could not finish signing in to this patient account." });
+      }
+      if (!claimedPatient) {
+        const { data: latestPatient, error: latestPatientError } = await supabaseAdmin
+          .from("patients")
+          .select("patient_user_id")
+          .eq("id", patient.id)
+          .maybeSingle();
+        if (latestPatientError) {
+          console.error("Could not verify patient account association:", latestPatientError.message);
+          return res.status(502).json({ error: "Could not finish signing in to this patient account." });
+        }
+        if (latestPatient?.patient_user_id !== patientUserId) {
+          return res.status(409).json({ error: "This patient profile is already assigned to another account." });
+        }
+      }
+    }
+
+    return res.json({
+      session: {
+        access_token: authResult.session.access_token,
+        refresh_token: authResult.session.refresh_token
+      }
+    });
+  } catch (error) {
+    console.error("Patient sign-in failed:", error?.message || error);
+    return res.status(502).json({ error: "Could not sign in to the patient account." });
+  }
+});
+
 app.post("/api/patients", async (req, res) => {
   if (!supabaseAdmin) {
     return res.status(503).json({
@@ -1452,16 +1603,14 @@ app.post("/api/patients", async (req, res) => {
   };
 
   try {
+    const patientAuthAlias = `p_${randomUUID().replace(/-/g, "").slice(0, 26)}`;
     const { data, error } = await supabaseAdmin.auth.admin.createUser({
-      email: getUsernameAuthEmail(username),
+      email: getUsernameAuthEmail(patientAuthAlias),
       password,
       email_confirm: true,
-      user_metadata: { username, requested_role: "patient" }
+      user_metadata: { username: patientAuthAlias, requested_role: "patient" }
     });
     if (error || !data.user) {
-      if (error?.code === "user_already_exists" || error?.message?.toLowerCase().includes("already been registered")) {
-        return res.status(409).json({ error: "That patient username already has an account." });
-      }
       console.error("Could not create patient Auth account:", error?.message || "Supabase returned no user.");
       return res.status(502).json({ error: "Could not create the patient account." });
     }
@@ -1484,7 +1633,7 @@ app.post("/api/patients", async (req, res) => {
       return res.status(502).json({ error: "The account was created but its patient profile could not be saved." });
     }
 
-    return res.status(201).json({ patientId: patientData.id });
+    return res.status(201).json({ patientId: patientData.id, patient: patientData });
   } catch (error) {
     console.error("Patient account creation failed:", error);
     return res.status(502).json({ error: "Could not create the patient account." });
