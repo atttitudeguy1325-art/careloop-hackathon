@@ -52,3 +52,11 @@ Patient profiles and medications are stored in Supabase and protected by row-lev
 ## Production
 
 Run `npm run build`, set the same environment variables on the server, and run `npm start`. The Express server serves the generated `dist` app and the `/api` endpoints.
+
+### Deploying the API with Vercel
+
+The root `vercel.json` builds the Vite app to `dist`, and `api/[...path].js` forwards every `/api/*` request to the existing Express app in `server/index.js`. Set the Vercel project root directory to the repository root. Add the environment variables from `.env.example` in Vercel Project Settings; `.env` is ignored and is not deployed. `GET /api/health` can be used to verify the API function after deployment.
+
+Vercel functions do not keep the Express process or its 15-second reminder interval running between requests. The protected `GET /api/cron/medication-reminders` endpoint can run a sweep when invoked with `Authorization: Bearer <CRON_SECRET>`. Configure an external scheduler to call it, or use Vercel Cron on a plan that supports a one-minute schedule. Vercel Hobby Cron is limited to once per day, which is not suitable for medication reminders. For the existing 15-second schedule, run Express as a persistent Node service instead.
+
+Vercel's default function request-body limit is 4.5 MB, while CareLoop's image endpoints allow larger uploads. On an eligible Pro/Enterprise project, Vercel documents a 20 MiB request-body option that requires Fluid Compute, Performance 4 GB memory, and the `VERCEL_SUPPORT_LARGE_REQUEST_BODY=1` project environment variable. Otherwise, requests exceeding Vercel's limit can fail before reaching Express.

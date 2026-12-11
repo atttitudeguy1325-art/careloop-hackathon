@@ -857,7 +857,10 @@ let reminderSweepRunning = false;
 let lastReminderSweepSummaryAt = 0;
 
 async function runMedicationReminderSweep() {
-  if (!pushConfigured || !supabaseAdmin || reminderSweepRunning) return;
+  if (!pushConfigured || !supabaseAdmin) {
+    return { error: getPushConfigurationError() };
+  }
+  if (reminderSweepRunning) return { skipped: "A reminder sweep is already running." };
   reminderSweepRunning = true;
 
   const stats = {
@@ -871,6 +874,7 @@ async function runMedicationReminderSweep() {
     failed: 0
   };
   let stage = "query linked patients";
+  let sweepError = "";
   try {
     const now = new Date();
     let start = 0;
@@ -992,10 +996,11 @@ async function runMedicationReminderSweep() {
     stage = "process due snoozes";
     await processDueSnoozedReminders(now, stats);
   } catch (error) {
+    sweepError = error?.message || String(error);
     console.error("[push] Reminder scheduler failed", {
       stage,
       errorName: error?.name || "Error",
-      error: error?.message || String(error)
+      error: sweepError
     });
   } finally {
     if (stats.dueOccurrences || Date.now() - lastReminderSweepSummaryAt >= 60_000) {
@@ -1004,7 +1009,34 @@ async function runMedicationReminderSweep() {
     }
     reminderSweepRunning = false;
   }
+  return { stats, error: sweepError };
 }
+
+app.get("/api/cron/medication-reminders", async (req, res) => {
+  const expectedSecret = process.env.CRON_SECRET;
+  if (!expectedSecret) {
+    return res.status(503).json({ error: "Set CRON_SECRET before enabling scheduled reminders." });
+  }
+  const providedSecret = req.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1] || "";
+  const expectedBytes = Buffer.from(expectedSecret);
+  const providedBytes = Buffer.from(providedSecret);
+  if (
+    providedBytes.length !== expectedBytes.length ||
+    !timingSafeEqual(providedBytes, expectedBytes)
+  ) {
+    return res.status(401).json({ error: "Unauthorized scheduled reminder request." });
+  }
+
+  const result = await runMedicationReminderSweep();
+  if (result?.error) {
+    return res.status(502).json({ error: "The medication reminder sweep failed." });
+  }
+  return res.json({
+    status: result?.skipped ? "skipped" : "completed",
+    ...(result?.skipped ? { message: result.skipped } : {}),
+    ...(result?.stats ? { stats: result.stats } : {})
+  });
+});
 
 async function generateGeminiJson(prompt, responseSchema) {
   if (!apiKey) {
@@ -2085,26 +2117,38 @@ app.post("/api/medicine/scan", async (req, res) => {
   }
 });
 
-app.use(express.static(path.resolve(rootDirectory, "../dist")));
+const isVercelRuntime = process.env.VERCEL === "1";
+
+if (!isVercelRuntime) {
+  app.use(express.static(path.resolve(rootDirectory, "../dist")));
+}
+
 app.use((req, res) => {
   if (req.path.startsWith("/api/")) {
+    return res.status(404).json({ error: "API endpoint not found." });
+  }
+  if (isVercelRuntime) {
     return res.status(404).json({ error: "API endpoint not found." });
   }
   res.sendFile(path.resolve(rootDirectory, "../dist/index.html"));
 });
 
-app.listen(port, () => {
-  console.log(`CareLoop API listening on http://localhost:${port}`);
-  if (pushConfigured && supabaseAdmin) {
-    console.info("[push] Reminder scheduler started", {
-      intervalMs: 15_000,
-      reminderTimeZone: "each saved device subscription"
-    });
-    void runMedicationReminderSweep();
-    setInterval(() => {
+if (!isVercelRuntime) {
+  app.listen(port, () => {
+    console.log(`CareLoop API listening on http://localhost:${port}`);
+    if (pushConfigured && supabaseAdmin) {
+      console.info("[push] Reminder scheduler started", {
+        intervalMs: 15_000,
+        reminderTimeZone: "each saved device subscription"
+      });
       void runMedicationReminderSweep();
-    }, 15_000).unref();
-  } else {
-    console.warn(getPushConfigurationError());
-  }
-});
+      setInterval(() => {
+        void runMedicationReminderSweep();
+      }, 15_000).unref();
+    } else {
+      console.warn(getPushConfigurationError());
+    }
+  });
+}
+
+export default app;
