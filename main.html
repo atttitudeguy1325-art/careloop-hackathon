@@ -618,24 +618,30 @@
             </span>
           </div>
 
-          <!-- Large Visual Tablet Strip Photo Box -->
-          <div class="bg-cream rounded-2xl p-5 border border-secondary/50 flex flex-col items-center justify-center text-center">
+          <!-- Educational Medical Image -->
+          <div class="bg-cream rounded-2xl p-5 border border-secondary/50 flex flex-col items-center justify-center text-center gap-2">
             <span id="focusCategoryPill" class="bg-sage text-primary border border-secondary/50 text-xs font-extrabold px-3 py-1 rounded-full mb-2">
               బీపీ మందు (BP)
             </span>
-            <svg class="w-40 h-28" viewBox="0 0 140 90" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <rect x="6" y="6" width="128" height="78" rx="12" fill="#EAF2E8" stroke="#39765B" stroke-width="2.5"/>
-              <line x1="70" y1="10" x2="70" y2="80" stroke="#8EAD91" stroke-width="1.5" stroke-dasharray="4 4"/>
-              <rect x="18" y="18" width="18" height="22" rx="9" fill="#39765B"/>
-              <rect x="44" y="18" width="18" height="22" rx="9" fill="#39765B"/>
-              <rect x="78" y="18" width="18" height="22" rx="9" fill="#FFFFFF" stroke="#8EAD91" stroke-width="2"/>
-              <rect x="104" y="18" width="18" height="22" rx="9" fill="#FFFFFF" stroke="#8EAD91" stroke-width="2"/>
-              <rect x="18" y="50" width="18" height="22" rx="9" fill="#39765B"/>
-              <rect x="44" y="50" width="18" height="22" rx="9" fill="#FFFFFF" stroke="#8EAD91" stroke-width="2"/>
-              <rect x="78" y="50" width="18" height="22" rx="9" fill="#FFFFFF" stroke="#8EAD91" stroke-width="2"/>
-              <rect x="104" y="50" width="18" height="22" rx="9" fill="#FFFFFF" stroke="#8EAD91" stroke-width="2"/>
-            </svg>
-            <span class="text-sm font-extrabold text-primary mt-2">ఈ స్ట్రిప్ చూడండి</span>
+            <div id="focusMedicalImagePlaceholder" class="w-full min-h-36 flex flex-col items-center justify-center gap-2 text-secondary" role="status">
+              <svg class="w-20 h-16" viewBox="0 0 80 64" fill="none" aria-hidden="true">
+                <rect x="5" y="5" width="70" height="54" rx="10" stroke="currentColor" stroke-width="3"/>
+                <circle cx="27" cy="24" r="6" stroke="currentColor" stroke-width="3"/>
+                <path d="m12 50 17-16 10 9 10-11 19 18" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <span id="focusMedicalImagePlaceholderText" class="text-sm font-bold text-darkgreen/75">Educational image will appear here.</span>
+            </div>
+            <div id="focusMedicalImageLoading" class="hidden min-h-36 flex flex-col items-center justify-center gap-3 text-primary" role="status">
+              <span class="w-8 h-8 rounded-full border-4 border-secondary/40 border-t-primary animate-spin" aria-hidden="true"></span>
+              <span class="text-sm font-bold">Finding an educational image...</span>
+            </div>
+            <img id="focusMedicalImage" alt="" class="hidden w-full max-h-52 object-contain rounded-xl" />
+            <p id="focusMedicalImageAttribution" class="hidden text-[11px] leading-relaxed text-darkgreen/70">
+              <span id="focusMedicalImageCredit"></span>
+              <a id="focusMedicalImageSource" class="font-bold text-primary underline" target="_blank" rel="noopener noreferrer">Source</a>
+              <a id="focusMedicalImageLicenseLink" class="font-bold text-primary underline" target="_blank" rel="noopener noreferrer"></a>
+            </p>
+            <span class="text-[11px] text-darkgreen/60">For education only; not a diagnosis or treatment recommendation.</span>
           </div>
 
           <!-- Compact Telugu-First Dosage Instructions -->
@@ -1371,10 +1377,118 @@
       return slot;
     }
 
+    const medicalImageCache = new Map();
+    let medicalImageRequestId = 0;
+
+    function showMedicalImagePlaceholder(message) {
+      const image = document.getElementById("focusMedicalImage");
+      const placeholder = document.getElementById("focusMedicalImagePlaceholder");
+      const loading = document.getElementById("focusMedicalImageLoading");
+      const attribution = document.getElementById("focusMedicalImageAttribution");
+      image.classList.add("hidden");
+      placeholder.classList.remove("hidden");
+      loading.classList.add("hidden");
+      attribution.classList.add("hidden");
+      document.getElementById("focusMedicalImagePlaceholderText").textContent = message;
+    }
+
+    function displayMedicalImage(imageData, requestId) {
+      const image = document.getElementById("focusMedicalImage");
+      const placeholder = document.getElementById("focusMedicalImagePlaceholder");
+      const loading = document.getElementById("focusMedicalImageLoading");
+      const attribution = document.getElementById("focusMedicalImageAttribution");
+      const sourceLink = document.getElementById("focusMedicalImageSource");
+      const licenseLink = document.getElementById("focusMedicalImageLicenseLink");
+
+      image.onload = () => {
+        if (requestId !== medicalImageRequestId) return;
+        image.classList.remove("hidden");
+        placeholder.classList.add("hidden");
+        loading.classList.add("hidden");
+        attribution.classList.remove("hidden");
+      };
+      image.onerror = () => {
+        if (requestId !== medicalImageRequestId) return;
+        showMedicalImagePlaceholder("This image could not be loaded. Please try again later.");
+      };
+      image.alt = `${imageData.title} — educational medical image`;
+      image.src = imageData.imageUrl;
+      document.getElementById("focusMedicalImageCredit").textContent =
+        `Image: ${imageData.attribution} • `;
+      sourceLink.href = imageData.sourceUrl;
+      sourceLink.textContent = "Wikimedia Commons";
+      licenseLink.href = imageData.licenseUrl;
+      licenseLink.textContent = ` • ${imageData.license}`;
+
+      if (image.complete && image.naturalWidth > 0) image.onload();
+    }
+
+    async function loadMedicalTopicImage(medicine) {
+      const topic = [medicine.category, medicine.genericSalt, medicine.name]
+        .filter(Boolean)
+        .join(" ");
+      const cacheKey = topic.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+      const requestId = ++medicalImageRequestId;
+      const cachedImage = medicalImageCache.get(cacheKey);
+
+      if (cachedImage) {
+        if (cachedImage.image) displayMedicalImage(cachedImage.image, requestId);
+        else showMedicalImagePlaceholder("No verified, relevant educational image was found.");
+        return;
+      }
+
+      const image = document.getElementById("focusMedicalImage");
+      const placeholder = document.getElementById("focusMedicalImagePlaceholder");
+      const loading = document.getElementById("focusMedicalImageLoading");
+      const attribution = document.getElementById("focusMedicalImageAttribution");
+      image.classList.add("hidden");
+      placeholder.classList.add("hidden");
+      loading.classList.remove("hidden");
+      attribution.classList.add("hidden");
+
+      try {
+        const response = await fetch("/api/medical-images/search", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ topic })
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "Medical image search failed.");
+        if (requestId !== medicalImageRequestId) return;
+
+        if (!result.image) {
+          medicalImageCache.set(cacheKey, { image: null });
+          showMedicalImagePlaceholder("No verified, relevant educational image was found.");
+          return;
+        }
+
+        const imageUrl = new URL(result.image.imageUrl);
+        const sourceUrl = new URL(result.image.sourceUrl);
+        const licenseUrl = new URL(result.image.licenseUrl);
+        if (
+          imageUrl.protocol !== "https:" ||
+          !imageUrl.hostname.endsWith("wikimedia.org") ||
+          sourceUrl.protocol !== "https:" ||
+          licenseUrl.protocol !== "https:" ||
+          !result.image.license
+        ) {
+          throw new Error("The image source or license could not be verified.");
+        }
+
+        medicalImageCache.set(cacheKey, { image: result.image });
+        displayMedicalImage(result.image, requestId);
+      } catch (error) {
+        if (requestId !== medicalImageRequestId) return;
+        console.warn("Could not load an educational medical image:", error.message);
+        showMedicalImagePlaceholder("Image search is temporarily unavailable.");
+      }
+    }
+
     function renderElderFocusCard() {
       const patient = patientsDB[activePatientKey];
       const meds = patient.medications;
       if (!meds.length) {
+        showMedicalImagePlaceholder("No medicine topic is available for an image search.");
         document.getElementById("focusScannerPanel").classList.add("hidden");
         document.getElementById("focusParentName").textContent = patient.fullName;
         document.getElementById("focusStepBadge").textContent = "0 / 0";
@@ -1407,6 +1521,7 @@
       document.getElementById("focusCategoryPill").textContent = getTeluguCategoryLabel(med.category);
       document.getElementById("focusMedName").textContent = med.name.split("(")[0].trim();
       document.getElementById("focusMedTelugu").textContent = med.teluguNote;
+      loadMedicalTopicImage(med);
 
       // Update Confirm Button State
       const confirmBtn = document.getElementById("focusConfirmBtn");

@@ -11,6 +11,8 @@ CareLoop is a React + Vite project that hosts the existing caregiver dashboard a
 
 Supabase configuration is required for sign-in and patient data. Image analysis is optional and reports a clear configuration error until its Gemini key is set.
 
+The Elder View can find educational medical illustrations using Gemini-generated search terms and Wikimedia Commons. It displays only images with recognized Creative Commons or public-domain licenses, with attribution and source links. These images are educational only and are not diagnosis or treatment recommendations.
+
 ## Supabase setup
 
 1. Copy `.env.example` to `.env`. Set `VITE_SUPABASE_URL` to the project root URL (do not include `/rest/v1`), `VITE_SUPABASE_PUBLISHABLE_KEY` to the publishable key, and `SUPABASE_SERVICE_ROLE_KEY` to the project's service-role secret. The service-role secret is used only by Express; never prefix it with `VITE_`, expose it to the browser, or commit it.
