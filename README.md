@@ -69,7 +69,9 @@ Run `npm run build`, set the same environment variables on the server, and run `
 
 ### Deploying the API with Vercel
 
-The root `vercel.json` builds the Vite app to `dist` and rewrites `/api/*` requests to the shared `api/handler.js` function, which forwards them to the existing Express app in `server/index.js`. Set the Vercel project root directory to the repository root. Add the environment variables from `.env.example` in Vercel Project Settings; `.env` is ignored and is not deployed. `GET /api/health` can be used to verify the API function after deployment.
+The root `vercel.json` builds the Vite app to `dist` and rewrites `/api/*` requests to the shared `api/handler.js` function, which forwards them to the existing Express app in `server/index.js`. Set the Vercel project root directory to the repository root. Add the environment variables from `.env.example` in Vercel Project Settings; `.env` is ignored and is not deployed. Guide registration requires the frontend Supabase URL and publishable key, plus the server-only `SUPABASE_SERVICE_ROLE_KEY`; never set the service-role key as a `VITE_` variable. Apply migrations 001 and 002 before registering Guide accounts. The API function allows up to 30 seconds, and `GET /api/health` can be used to verify that the deployed API function is reachable.
+
+If a Guide registration request times out, check whether the account can sign in before trying again. Repeated registration requests cannot create a second account with the same username; if an existing Guide account is confirmed with the submitted password, the API reports registration success.
 
 Vercel functions do not keep the Express process or its 15-second reminder interval running between requests. The protected `GET /api/cron/medication-reminders` endpoint can run a sweep when invoked with `Authorization: Bearer <CRON_SECRET>`. Configure an external scheduler to call it, or use Vercel Cron on a plan that supports a one-minute schedule. Vercel Hobby Cron is limited to once per day, which is not suitable for medication reminders. For the existing 15-second schedule, run Express as a persistent Node service instead.
 

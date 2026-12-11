@@ -17,6 +17,12 @@ function getErrorMessage(error) {
 
 async function parseApiResponse(response) {
   if (!response.headers.get("content-type")?.includes("application/json")) {
+    if (response.status === 404) {
+      throw new Error("The CareLoop API route returned 404. Check that Vercel deployed this repository's API handler from the project root.");
+    }
+    if (response.status === 502 || response.status === 504) {
+      throw new Error(`The CareLoop API did not finish the request (HTTP ${response.status}). Please try again; if this was registration, check whether you can sign in before resubmitting.`);
+    }
     throw new Error(`The server returned ${response.status}. Check that the CareLoop API is deployed.`);
   }
   try {
@@ -1489,16 +1495,28 @@ export default function App() {
   }
 
   async function signUp(username, password, caretakerPhone) {
-    const response = await fetch("/api/auth/create-guide", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username, password, caretakerPhone })
-    });
-    const result = await parseApiResponse(response);
-    if (!response.ok) {
-      throw new Error(result.error || "Could not create the Patient Guide account.");
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 35_000);
+    try {
+      const response = await fetch("/api/auth/create-guide", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, password, caretakerPhone }),
+        signal: controller.signal
+      });
+      const result = await parseApiResponse(response);
+      if (!response.ok) {
+        throw new Error(result.error || "Could not create the Patient Guide account.");
+      }
+      return result;
+    } catch (error) {
+      if (controller.signal.aborted) {
+        throw new Error("Registration timed out. Your account may have been created; try signing in before submitting again.");
+      }
+      throw error;
+    } finally {
+      window.clearTimeout(timeoutId);
     }
-    return result;
   }
 
   async function logout() {

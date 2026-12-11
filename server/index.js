@@ -96,12 +96,40 @@ function isValidPassword(password) {
   return typeof password === "string" && password.length >= 6 && password.length <= 128;
 }
 
-function rollbackCreatedAuthUser(userId) {
-  return supabaseAdmin.auth.admin.deleteUser(userId).then(({ error }) => {
-    if (error) {
-      console.error("Could not roll back Supabase Auth user:", error.message);
-    }
+function logGuideRegistrationError(requestId, phase, error) {
+  console.error("[auth:create-guide] stage failed", {
+    requestId,
+    phase,
+    code: error?.code || null,
+    status: error?.status || null,
+    message: typeof error?.message === "string"
+      ? error.message.replace(/[\r\n]+/g, " ").slice(0, 240)
+      : "Unknown Supabase error."
   });
+}
+
+async function rollbackCreatedAuthUser(userId) {
+  try {
+    const { error } = await supabaseAdmin.auth.admin.deleteUser(userId);
+    if (error) {
+      console.error("Could not roll back Supabase Auth user:", {
+        code: error.code || null,
+        message: typeof error.message === "string"
+          ? error.message.replace(/[\r\n]+/g, " ").slice(0, 240)
+          : "Unknown Supabase error."
+      });
+      return false;
+    }
+    return true;
+  } catch (error) {
+    console.error("Could not roll back Supabase Auth user:", {
+      code: error?.code || null,
+      message: typeof error?.message === "string"
+        ? error.message.replace(/[\r\n]+/g, " ").slice(0, 240)
+        : "Unknown Supabase error."
+    });
+    return false;
+  }
 }
 
 async function authenticatePatientAccount(email, password) {
@@ -1599,9 +1627,16 @@ app.post("/api/prescription/analyze", async (req, res) => {
 });
 
 app.post("/api/auth/create-guide", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const requestId = randomUUID();
   if (!supabaseAdmin) {
+    console.error("[auth:create-guide] Supabase server configuration is incomplete.", {
+      requestId,
+      supabaseUrlConfigured: Boolean(supabaseUrl),
+      serviceRoleKeyConfigured: Boolean(serviceRoleKey)
+    });
     return res.status(503).json({
-      error: "Guide account creation is not configured. Set SUPABASE_SERVICE_ROLE_KEY on the server."
+      error: "Guide account creation is not configured on the server."
     });
   }
 
@@ -1615,7 +1650,9 @@ app.post("/api/auth/create-guide", async (req, res) => {
     return res.status(400).json({ error: phoneCheck.reason });
   }
 
+  let createdUserId = null;
   try {
+    console.info("[auth:create-guide] registration started", { requestId });
     const { data, error } = await supabaseAdmin.auth.admin.createUser({
       email: getUsernameAuthEmail(username),
       password,
@@ -1627,12 +1664,75 @@ app.post("/api/auth/create-guide", async (req, res) => {
       }
     });
     if (error || !data.user) {
-      if (error?.code === "user_already_exists" || error?.message?.toLowerCase().includes("already been registered")) {
+      const duplicateAuthUser = error?.code === "user_already_exists" ||
+        error?.code === "email_exists" ||
+        error?.code === "23505" ||
+        /already (?:been )?(?:registered|exists)/i.test(error?.message || "") ||
+        /profiles_username_key/i.test(error?.message || "");
+
+      if (duplicateAuthUser) {
+        const { data: existingProfile, error: profileLookupError } = await supabaseAdmin
+          .from("profiles")
+          .select("id, role, requested_role")
+          .eq("username", username)
+          .maybeSingle();
+
+        if (profileLookupError) {
+          logGuideRegistrationError(requestId, "duplicate-profile-lookup", profileLookupError);
+          return res.status(502).json({
+            error: "Could not verify the existing account. Try signing in or contact support.",
+            requestId
+          });
+        }
+
+        if (
+          existingProfile &&
+          (existingProfile.role === "guide" || existingProfile.requested_role === "guide")
+        ) {
+          const existingAuth = await authenticatePatientAccount(getUsernameAuthEmail(username), password);
+          if (existingAuth?.session) {
+            if (existingProfile.role !== "guide") {
+              const { data: recoveredProfile, error: recoveryError } = await supabaseAdmin
+                .from("profiles")
+                .update({ role: "guide", requested_role: "guide" })
+                .eq("id", existingProfile.id)
+                .eq("requested_role", "guide")
+                .select("id")
+                .maybeSingle();
+
+              if (recoveryError || !recoveredProfile) {
+                logGuideRegistrationError(
+                  requestId,
+                  "duplicate-profile-recovery",
+                  recoveryError || new Error("Guide profile was not updated.")
+                );
+                return res.status(502).json({
+                  error: "The account exists, but its Guide setup could not be confirmed. Try signing in before retrying.",
+                  requestId
+                });
+              }
+            }
+
+            console.info("[auth:create-guide] existing registration confirmed", { requestId });
+            return res.status(200).json({ message: "Patient Guide account created." });
+          }
+        }
+
+        logGuideRegistrationError(requestId, "auth-user-conflict", error);
         return res.status(409).json({ error: "That username is already in use." });
       }
-      console.error("Could not create Patient Guide account:", error?.message || "Supabase returned no user.");
-      return res.status(502).json({ error: "Could not create the Patient Guide account." });
+      logGuideRegistrationError(
+        requestId,
+        "auth-user-create",
+        error || new Error("Supabase returned no user.")
+      );
+      return res.status(502).json({
+        error: "Could not create the Patient Guide account.",
+        requestId
+      });
     }
+    createdUserId = data.user.id;
+    console.info("[auth:create-guide] Auth account created", { requestId });
 
     const { error: profileError } = await supabaseAdmin
       .from("profiles")
@@ -1642,15 +1742,29 @@ app.post("/api/auth/create-guide", async (req, res) => {
       .single();
 
     if (profileError) {
-      await rollbackCreatedAuthUser(data.user.id);
-      console.error("Could not assign Patient Guide role:", profileError.message);
-      return res.status(502).json({ error: "The account was created but its Guide role could not be assigned." });
+      logGuideRegistrationError(requestId, "profile-role-assignment", profileError);
+      const rolledBack = await rollbackCreatedAuthUser(data.user.id);
+      createdUserId = null;
+      return res.status(502).json({
+        error: rolledBack
+          ? "Guide setup failed and the incomplete account was removed. Please try again."
+          : "Guide setup could not be confirmed. Try signing in before submitting again.",
+        requestId
+      });
     }
 
+    createdUserId = null;
+    console.info("[auth:create-guide] registration completed", { requestId });
     return res.status(201).json({ message: "Patient Guide account created." });
   } catch (error) {
-    console.error("Patient Guide account creation failed:", error);
-    return res.status(502).json({ error: "Could not create the Patient Guide account." });
+    logGuideRegistrationError(requestId, "unexpected", error);
+    const rolledBack = createdUserId ? await rollbackCreatedAuthUser(createdUserId) : false;
+    return res.status(502).json({
+      error: rolledBack
+        ? "Guide setup failed and the incomplete account was removed. Please try again."
+        : "Could not confirm account creation. Try signing in before submitting again.",
+      requestId
+    });
   }
 });
 
