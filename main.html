@@ -165,7 +165,7 @@
             <line x1="12" y1="9" x2="12" y2="13" />
             <line x1="12" y1="17" x2="12.01" y2="17" />
           </svg>
-          <span>Emergency SOS</span>
+          <span>Demo SOS Call</span>
         </button>
       </div>
     </aside>
@@ -553,7 +553,7 @@
             <line x1="12" y1="9" x2="12" y2="13" />
             <line x1="12" y1="17" x2="12.01" y2="17" />
           </svg>
-          <span class="text-[11px] font-extrabold">SOS Help</span>
+          <span class="text-[11px] font-extrabold">Demo Call</span>
         </button>
       </div>
     </nav>
@@ -642,10 +642,6 @@
             <p id="focusMedTelugu" class="text-xl sm:text-2xl font-extrabold text-primary">
               టిఫిన్ తర్వాత 1 బిళ్ళ
             </p>
-            <div class="inline-flex items-center gap-2 bg-sage text-primary px-3.5 py-1.5 rounded-full text-xs font-extrabold">
-              <span class="w-2 h-2 rounded-full bg-primary animate-pulse"></span>
-              <span id="focusAudioStatusText">వాయిస్ వినిపిస్తోంది...</span>
-            </div>
           </div>
 
           <!-- AI Tablet Strip Scanner Trigger (Minimal Telugu Label) -->
@@ -721,7 +717,7 @@
             <line x1="12" y1="9" x2="12" y2="13" />
             <line x1="12" y1="17" x2="12.01" y2="17" />
           </svg>
-          <span>సహాయం కావాలి</span>
+          <span>డెమో కాల్</span>
         </button>
 
       </div>
@@ -1066,9 +1062,9 @@
     let focusMedIndex = 0;
     let modalDetectedSalt = "";
     let modalDuplicateMedId = null;
-    let activeTeluguAudio = null;
     let elderCameraStream = null;
     let erQrPayloadHandler = null;
+    let emergencyHandler = null;
 
     function notifyErQrPayload(patient = patientsDB[activePatientKey] || null) {
       if (typeof erQrPayloadHandler === "function") {
@@ -1082,6 +1078,14 @@
       setErQrPayloadHandler: (handler) => {
         erQrPayloadHandler = handler;
         notifyErQrPayload();
+      },
+      setEmergencyHandler: (handler) => {
+        emergencyHandler = handler;
+      },
+      triggerEmergency: (patient = patientsDB[activePatientKey] || null) => {
+        if (typeof emergencyHandler === "function" && patient) {
+          emergencyHandler(patient);
+        }
       },
       selectPatient: (key) => selectParent(key),
       setPersistenceHandler: (handler) => {
@@ -1417,15 +1421,9 @@
           )
           .join("");
       }
-
-      // Automatically play concise Telugu voice guidance
-      const statusEl = document.getElementById("focusAudioStatusText");
-      const pureTeluguInstruction = `${med.teluguNote}. వేసుకున్నాక ఆకుపచ్చ బటన్ నొక్కండి.`;
-      playPureTeluguSpeech(pureTeluguInstruction, statusEl);
     }
 
     function closeElderFocusLayout() {
-      stopAllTeluguVoice();
       stopElderCamera();
       document.getElementById("layout3ElderFocus").classList.add("hidden");
       document.getElementById("layout4Workspace").classList.remove("hidden");
@@ -1587,7 +1585,6 @@
       const catTag = document.getElementById("elderScanCategoryTag");
       const titleEl = document.getElementById("elderScanDetectedTitle");
       const teluguEl = document.getElementById("elderScanTeluguMsg");
-      const statusEl = document.getElementById("focusAudioStatusText");
 
       if (verdict.isMatch) {
         banner.className = "rounded-2xl p-4 border-2 border-primary bg-sage space-y-1";
@@ -1612,47 +1609,6 @@
       }
 
       banner.classList.remove("hidden");
-      playPureTeluguSpeech(verdict.teluguVerdict, statusEl);
-    }
-
-    function stopAllTeluguVoice() {
-      if (activeTeluguAudio) {
-        activeTeluguAudio.pause();
-        activeTeluguAudio.currentTime = 0;
-        activeTeluguAudio = null;
-      }
-      if ("speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
-      }
-    }
-
-    function playPureTeluguSpeech(teluguText, statusEl) {
-      stopAllTeluguVoice();
-      if (statusEl) {
-        statusEl.textContent = "తెలుగు వాయిస్ సూచన వినిపిస్తోంది...";
-      }
-
-      if ("speechSynthesis" in window) {
-        const utterance = new SpeechSynthesisUtterance(teluguText);
-        const voices = window.speechSynthesis.getVoices();
-        const teVoice = voices.find((v) => v.lang && v.lang.toLowerCase().includes("te"));
-        if (teVoice) {
-          utterance.voice = teVoice;
-        }
-        utterance.lang = "te-IN";
-        utterance.rate = 0.88;
-        utterance.onend = () => {
-          if (statusEl) {
-            statusEl.textContent = "తెలుగు వాయిస్ సూచన పూర్తయింది";
-          }
-        };
-        utterance.onerror = () => {
-          if (statusEl) {
-            statusEl.textContent = "తెలుగు వాయిస్ సూచన సిద్ధంగా ఉంది";
-          }
-        };
-        window.speechSynthesis.speak(utterance);
-      }
     }
 
     // 5. FOCUS MODE ACTIONS (CONFIRM TAKEN, STEP, PANIC)
@@ -1681,10 +1637,8 @@
         showPersistenceError(error);
         return;
       }
-      const statusEl = document.getElementById("focusAudioStatusText");
       renderElderFocusCard();
       renderWorkspace();
-      playPureTeluguSpeech("మందు వేసుకున్నట్లు నమోదు చేయబడింది. కుటుంబ సభ్యులకు సమాచారం పంపబడింది. ధన్యవాదాలు.", statusEl);
     }
 
     function stepFocusMedicine(delta) {
@@ -1701,19 +1655,17 @@
       const descEl = document.getElementById("workspaceAlertDesc");
 
       if (banner && titleEl && descEl) {
-        titleEl.textContent = `Emergency Help Requested by ${patient.shortName}!`;
-        descEl.textContent = "Triggered from Elder Focus View • Live location & medical vault shared with family caregivers.";
+        titleEl.textContent = `Demo Call Requested by ${patient.shortName}!`;
+        descEl.textContent = "Demo caretaker call initiated. No ambulance will be booked.";
         banner.classList.remove("hidden");
       }
 
-      const statusEl = document.getElementById("focusAudioStatusText");
-      playPureTeluguSpeech("మీ పిల్లలకు మరియు కుటుంబ సభ్యులకు అత్యవసర సమాచారం పంపబడింది. కంగారు పడకండి.", statusEl);
+      window.CareLoop?.triggerEmergency?.(patient);
     }
 
     // 6. MODAL CONTROLS & INITIAL BOOTSTRAP
     function openEmergencyModal() {
       triggerElderPanicFromFocus();
-      closeElderFocusLayout();
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
 
@@ -2044,9 +1996,6 @@
     }, 1000);
 
     // Initialize Workspace on Load
-    if ("speechSynthesis" in window) {
-      window.speechSynthesis.getVoices();
-    }
     renderWorkspace();
   </script>
 </body>

@@ -23,6 +23,14 @@ Username login uses internal, non-deliverable Auth email aliases. This is a demo
 
 Patient profiles and medications are stored in Supabase and protected by row-level security. Existing browser-local demo accounts are not imported. Use synthetic data for testing; this project is not a certified or production-ready health-record system.
 
+## Optional Twilio test calls
+
+Set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER`, and `PUBLIC_BASE_URL` in the server-only `.env` file. `PUBLIC_BASE_URL` must be an HTTPS URL that reaches the Express server; for local development, use a tunnel such as ngrok. The Vite API proxy follows `PORT` (default `3001`). The `/api/test-call/twiml` callback serves a fixed CareLoop test message over GET or POST. Never expose the Twilio auth token to the browser or commit `.env`.
+
+The red Emergency button is demo-only: it creates a demo alert and calls the caretaker, but does not book or contact an ambulance.
+
+Twilio Trial accounts require the destination number to be verified in the Twilio Console before calling it. Outbound calling to the destination country may also need to be enabled in Voice Geo Permissions.
+
 ## Production
 
 Run `npm run build`, set the same environment variables on the server, and run `npm start`. The Express server serves the generated `dist` app and the `/api` endpoints.

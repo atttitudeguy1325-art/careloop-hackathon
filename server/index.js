@@ -3,10 +3,19 @@ import express from "express";
 import { createClient } from "@supabase/supabase-js";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { triggerEmergencyWorkflow } from "./services/emergencyOrchestrator.js";
+import {
+  getCallLogsForEmergency,
+  getCaretakerNotifications,
+  getEmergencyRecord,
+  updateEmergencyRecord
+} from "./services/emergencyStore.js";
+import { buildEmergencyCallScript } from "./services/aiMessageService.js";
+import { buildTwimlEmergencyResponse, CALL_STATUSES, validateCaretakerPhone } from "./services/caretakerCallService.js";
 
 const app = express();
 const port = Number(process.env.PORT || 3001);
-const apiKey = process.env.GEMINI_API_KEY;
+const apiKey = process.env.GEMINI_API_KEY || process.env.VITE_GEMINI_API_KEY;
 const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
 const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -21,6 +30,42 @@ const supabaseAdmin = supabaseUrl && serviceRoleKey
   : null;
 
 app.use(express.json({ limit: "10mb" }));
+app.use(express.urlencoded({ extended: false }));
+
+async function authenticateRequest(req, res) {
+  if (!supabaseAdmin) {
+    res.status(503).json({
+      error: "Authentication service is not configured. Set SUPABASE_SERVICE_ROLE_KEY on the server."
+    });
+    return null;
+  }
+
+  const accessToken = req.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
+  if (!accessToken) {
+    res.status(401).json({ error: "Authentication token is required." });
+    return null;
+  }
+
+  const { data: authData, error: authError } = await supabaseAdmin.auth.getUser(accessToken);
+  if (authError || !authData?.user) {
+    if (authError?.message?.toLowerCase().includes("invalid api key")) {
+      console.error("Supabase rejected SUPABASE_SERVICE_ROLE_KEY for the configured project.");
+      res.status(503).json({
+        error: "The server Supabase key is invalid for this project. Set SUPABASE_SERVICE_ROLE_KEY to a valid service-role key, then restart the server."
+      });
+      return null;
+    }
+
+    console.warn("API request rejected by Supabase authentication.", {
+      code: authError?.code || null,
+      status: authError?.status || null
+    });
+    res.status(401).json({ error: "Your session is invalid. Sign in again." });
+    return null;
+  }
+
+  return authData.user;
+}
 
 function getUsernameAuthEmail(username) {
   return `${username.toLowerCase()}@login.careloop.invalid`;
@@ -46,6 +91,14 @@ app.get("/api/health", (_req, res) => {
   res.json({ status: "ok" });
 });
 
+const sendTestCallTwiml = (_req, res) => {
+  res.type("text/xml").send(
+    '<?xml version="1.0" encoding="UTF-8"?><Response><Say>This is a test call from CareLoop. Your Twilio phone integration is working.</Say></Response>'
+  );
+};
+app.get("/api/test-call/twiml", sendTestCallTwiml);
+app.post("/api/test-call/twiml", sendTestCallTwiml);
+
 app.post("/api/auth/create-guide", async (req, res) => {
   if (!supabaseAdmin) {
     return res.status(503).json({
@@ -55,8 +108,12 @@ app.post("/api/auth/create-guide", async (req, res) => {
 
   const username = typeof req.body?.username === "string" ? req.body.username.trim().toLowerCase() : "";
   const password = req.body?.password;
+  const phoneCheck = validateCaretakerPhone(req.body?.caretakerPhone);
   if (!isValidUsername(username) || !isValidPassword(password)) {
     return res.status(400).json({ error: "Enter a valid username and a password of at least 6 characters." });
+  }
+  if (!phoneCheck.valid) {
+    return res.status(400).json({ error: phoneCheck.reason });
   }
 
   try {
@@ -64,7 +121,11 @@ app.post("/api/auth/create-guide", async (req, res) => {
       email: getUsernameAuthEmail(username),
       password,
       email_confirm: true,
-      user_metadata: { username, requested_role: "guide" }
+      user_metadata: {
+        username,
+        requested_role: "guide",
+        caretaker_phone: phoneCheck.normalized
+      }
     });
     if (error || !data.user) {
       if (error?.code === "user_already_exists" || error?.message?.toLowerCase().includes("already been registered")) {
@@ -151,6 +212,15 @@ app.post("/api/patients", async (req, res) => {
     fullName: `${patient.shortName.trim()} (${age})`,
     shortName: patient.shortName.trim(),
     teluguName: typeof patient.teluguName === "string" ? patient.teluguName.trim() : "",
+    preferredLanguage: typeof patient.preferredLanguage === "string" && patient.preferredLanguage.trim()
+      ? patient.preferredLanguage.trim().toLowerCase()
+      : "en",
+    caretakerName: typeof patient.caretakerName === "string" && patient.caretakerName.trim()
+      ? patient.caretakerName.trim()
+      : guide.user_metadata?.username || "",
+    caretakerPhone: typeof patient.caretakerPhone === "string" && patient.caretakerPhone.trim()
+      ? patient.caretakerPhone.trim()
+      : guide.user_metadata?.caretaker_phone || "",
     age,
     bloodGroup: typeof patient.bloodGroup === "string" ? patient.bloodGroup : "Not recorded",
     conditions: typeof patient.conditions === "string" ? patient.conditions : "Not recorded",
@@ -281,6 +351,154 @@ app.post("/api/medicine/scan", async (req, res) => {
     console.error("Medicine image analysis request failed:", error);
     return res.status(502).json({ error: "Medicine image analysis failed. Please try again." });
   }
+});
+
+app.post("/api/emergencies", async (req, res) => {
+  const user = await authenticateRequest(req, res);
+  if (!user) return;
+
+  const { patientId, location, idempotencyKey } = req.body ?? {};
+  if (typeof patientId !== "string" || !patientId.trim()) {
+    return res.status(400).json({ error: "A valid patientId is required." });
+  }
+
+  const { data: patientRow, error: patientError } = await supabaseAdmin
+    .from("patients")
+    .select("id, owner_id, patient_user_id, data")
+    .eq("id", patientId.trim())
+    .single();
+
+  if (patientError || !patientRow) {
+    return res.status(404).json({ error: "Patient profile not found." });
+  }
+
+  if (patientRow.patient_user_id !== user.id && patientRow.owner_id !== user.id) {
+    return res.status(403).json({ error: "You do not have permission to trigger an emergency for this patient." });
+  }
+
+  let guidePhone = "";
+  let guideName = "";
+  if (patientRow.owner_id) {
+    const { data: guideLookup } = await supabaseAdmin.auth.admin.getUserById(patientRow.owner_id);
+    guidePhone = guideLookup?.user?.user_metadata?.caretaker_phone || "";
+    guideName = guideLookup?.user?.user_metadata?.username || "";
+  }
+
+  const patientData = {
+    ...(patientRow.data || {}),
+    id: patientRow.id,
+    ownerId: patientRow.owner_id,
+    caretakerPhone: guidePhone || patientRow.data?.caretakerPhone || "",
+    caretakerName: patientRow.data?.caretakerName || guideName || "Caretaker"
+  };
+
+  try {
+    const result = await triggerEmergencyWorkflow({
+      patient: patientData,
+      location: location || null,
+      idempotencyKey: typeof idempotencyKey === "string" ? idempotencyKey.trim() : null
+    });
+
+    return res.status(result.deduplicated ? 200 : 201).json(result);
+  } catch (error) {
+    console.error("Emergency workflow failed:", error);
+    return res.status(502).json({ error: "Could not initiate the caretaker call." });
+  }
+});
+
+app.get("/api/emergencies/caretaker-notifications", async (req, res) => {
+  const user = await authenticateRequest(req, res);
+  if (!user) return;
+
+  const { data: profile } = await supabaseAdmin
+    .from("profiles")
+    .select("role")
+    .eq("id", user.id)
+    .single();
+
+  if (profile?.role === "guide") {
+    return res.json({ notifications: getCaretakerNotifications({ ownerId: user.id }) });
+  }
+
+  const { data: patientRows } = await supabaseAdmin
+    .from("patients")
+    .select("id")
+    .eq("patient_user_id", user.id);
+
+  const patientIds = new Set((patientRows || []).map((row) => row.id));
+  const notifications = getCaretakerNotifications().filter((item) => patientIds.has(item.patientId));
+  return res.json({ notifications });
+});
+
+app.get("/api/emergencies/:emergencyId", async (req, res) => {
+  const user = await authenticateRequest(req, res);
+  if (!user) return;
+
+  const record = getEmergencyRecord(req.params.emergencyId);
+  if (!record) {
+    return res.status(404).json({ error: "Emergency request not found." });
+  }
+
+  const { data: patientRow } = await supabaseAdmin
+    .from("patients")
+    .select("owner_id, patient_user_id")
+    .eq("id", record.patientId)
+    .single();
+
+  if (!patientRow || (patientRow.patient_user_id !== user.id && patientRow.owner_id !== user.id)) {
+    return res.status(403).json({ error: "You do not have permission to view this emergency." });
+  }
+
+  return res.json({
+    emergency: record,
+    callLogs: getCallLogsForEmergency(record.id)
+  });
+});
+
+const sendEmergencyTwiml = (req, res) => {
+  const record = getEmergencyRecord(req.params.emergencyId);
+  if (!record) {
+    return res.status(404).type("text/xml").send("<Response><Say>Emergency record not found.</Say></Response>");
+  }
+
+  const script = buildEmergencyCallScript({
+    patientName: record.patientName,
+    requestedLanguage: record.preferredLanguage,
+    location: record.location
+  });
+  const publicBaseUrl = process.env.PUBLIC_BASE_URL?.trim().replace(/\/+$/, "");
+  const repeatPath = `/api/emergencies/${encodeURIComponent(record.id)}/twiml`;
+  const repeatUrl = publicBaseUrl ? `${publicBaseUrl}${repeatPath}` : repeatPath;
+  return res.type("text/xml").send(buildTwimlEmergencyResponse(script, repeatUrl));
+};
+app.get("/api/emergencies/:emergencyId/twiml", sendEmergencyTwiml);
+app.post("/api/emergencies/:emergencyId/twiml", sendEmergencyTwiml);
+
+app.post("/api/emergencies/:emergencyId/call-status", (req, res) => {
+  const record = getEmergencyRecord(req.params.emergencyId);
+  if (!record) {
+    return res.status(404).json({ error: "Emergency request not found." });
+  }
+
+  const twilioStatus = String(req.body?.CallStatus || "").toLowerCase();
+  const mappedStatus =
+    twilioStatus === "in-progress" || twilioStatus === "answered" || twilioStatus === "completed"
+      ? CALL_STATUSES.ANSWERED
+      : twilioStatus === "no-answer" || twilioStatus === "busy"
+        ? CALL_STATUSES.UNANSWERED
+        : twilioStatus === "failed" || twilioStatus === "canceled"
+          ? CALL_STATUSES.FAILED
+          : CALL_STATUSES.INITIATED;
+
+  updateEmergencyRecord(record.id, (current) => ({
+    ...current,
+    caretakerCall: {
+      ...current.caretakerCall,
+      status: mappedStatus
+    }
+  }));
+
+  return res.status(204).end();
 });
 
 app.use(express.static(path.resolve(rootDirectory, "../dist")));
