@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 const app = express();
 const port = Number(process.env.PORT || 3001);
 const apiKey = process.env.GEMINI_API_KEY;
-const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const rootDirectory = path.dirname(fileURLToPath(import.meta.url));
@@ -44,6 +44,129 @@ function rollbackCreatedAuthUser(userId) {
 
 app.get("/api/health", (_req, res) => {
   res.json({ status: "ok" });
+});
+
+async function generateGeminiJson(prompt, responseSchema) {
+  if (!apiKey) {
+    const error = new Error("Gemini is not configured.");
+    error.statusCode = 503;
+    throw error;
+  }
+
+  const providerResponse = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        generationConfig: {
+          responseMimeType: "application/json",
+          responseSchema
+        }
+      })
+    }
+  );
+
+  const providerData = await providerResponse.json();
+  if (!providerResponse.ok) {
+    console.error("Gemini request failed:", providerData.error?.message || providerResponse.statusText);
+    const error = new Error("The Gemini AI provider could not process this request.");
+    error.statusCode = 502;
+    throw error;
+  }
+
+  const text = providerData?.candidates?.[0]?.content?.parts?.[0]?.text;
+  if (typeof text !== "string") {
+    const error = new Error("The Gemini AI provider returned an invalid result.");
+    error.statusCode = 502;
+    throw error;
+  }
+
+  try {
+    return JSON.parse(text);
+  } catch {
+    const error = new Error("The Gemini AI provider returned invalid JSON.");
+    error.statusCode = 502;
+    throw error;
+  }
+}
+
+app.post("/api/medicine/categorize", async (req, res) => {
+  const medicineName = typeof req.body?.medicineName === "string"
+    ? req.body.medicineName.trim()
+    : "";
+
+  if (!medicineName) {
+    return res.status(400).json({ error: "Enter a medicine name." });
+  }
+
+  const prompt = `Categorize this medicine for an elderly-care medication planner. Medicine name: "${medicineName}". Return one JSON object with name (the brand name supplied by the user), genericSalt (generic active ingredient with strength if known), category (short therapeutic category), timeSlot (one of "08:00 AM • Morning", "01:30 PM • Afternoon", "09:00 PM • Night"), englishNote (clear short dosing note), teluguNote (short Telugu dosing instruction). Do not invent an exact strength if the name does not specify one.`;
+
+  try {
+    const result = await generateGeminiJson(prompt, {
+      type: "OBJECT",
+      properties: {
+        name: { type: "STRING" },
+        genericSalt: { type: "STRING" },
+        category: { type: "STRING" },
+        timeSlot: { type: "STRING" },
+        englishNote: { type: "STRING" },
+        teluguNote: { type: "STRING" }
+      },
+      required: ["name", "genericSalt", "category", "timeSlot", "englishNote", "teluguNote"]
+    });
+    return res.json(result);
+  } catch (error) {
+    return res.status(error.statusCode || 502).json({
+      error: error.statusCode === 503
+        ? "AI categorization is not configured."
+        : "Could not categorize this medicine."
+    });
+  }
+});
+
+app.post("/api/prescription/analyze", async (req, res) => {
+  const text = typeof req.body?.text === "string" ? req.body.text.trim() : "";
+  if (!text) {
+    return res.status(400).json({ error: "Enter medicine names or a prescription." });
+  }
+
+  const prompt = `Analyze this medicine prescription text for an elderly-care medication planner: "${text}". Split it into individual medicine entries. For each medicine return name, genericSalt, category, timeSlot, englishNote, and teluguNote. timeSlot must be exactly "08:00 AM • Morning", "01:30 PM • Afternoon", or "09:00 PM • Night". Return JSON with an items array. Preserve only clear medicine entries and do not make medical diagnosis claims.`;
+
+  try {
+    const result = await generateGeminiJson(prompt, {
+      type: "OBJECT",
+      properties: {
+        items: {
+          type: "ARRAY",
+          items: {
+            type: "OBJECT",
+            properties: {
+              name: { type: "STRING" },
+              genericSalt: { type: "STRING" },
+              category: { type: "STRING" },
+              timeSlot: { type: "STRING" },
+              englishNote: { type: "STRING" },
+              teluguNote: { type: "STRING" }
+            },
+            required: ["name", "genericSalt", "category", "timeSlot", "englishNote", "teluguNote"]
+          }
+        }
+      },
+      required: ["items"]
+    });
+    if (!Array.isArray(result.items)) {
+      return res.status(502).json({ error: "The AI provider returned an invalid prescription result." });
+    }
+    return res.json(result);
+  } catch (error) {
+    return res.status(error.statusCode || 502).json({
+      error: error.statusCode === 503
+        ? "Prescription AI is not configured."
+        : "Could not analyze this prescription."
+    });
+  }
 });
 
 app.post("/api/auth/create-guide", async (req, res) => {

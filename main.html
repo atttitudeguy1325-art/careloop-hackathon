@@ -1079,6 +1079,15 @@
       })[character]);
     }
 
+    function normalizeGenericSalt(value) {
+      return String(value || "")
+        .toLowerCase()
+        .replace(/\b\d+(?:\.\d+)?\s*(?:mg|mcg|g|ml|iu)\b/g, "")
+        .replace(/[^a-z0-9+]+/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+    }
+
     let activePatientKey = "amma";
     let activeCategoryFilter = "ALL";
     let focusMedIndex = 0;
@@ -1758,6 +1767,20 @@
       runModalAiCategorizer();
     }
 
+    let addStripCategorizationTimer = null;
+    let addStripCategorizationRequest = 0;
+
+    async function applyCategorizedStrip(rawName) {
+      const response = await fetch("/api/medicine/categorize", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ medicineName: rawName })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Could not categorize this medicine.");
+      return result;
+    }
+
     function runModalAiCategorizer() {
       const rawName = (document.getElementById("newMedName")?.value || "").trim();
       const catInput = document.getElementById("newMedCategory");
@@ -1815,7 +1838,7 @@
 
       const patient = patientsDB[activePatientKey];
       const duplicate = patient.medications.find(
-        (m) => (m.genericSalt || "").toLowerCase() === salt.toLowerCase()
+        (m) => normalizeGenericSalt(m.genericSalt) === normalizeGenericSalt(salt)
       );
 
       if (duplicate) {
@@ -1832,6 +1855,43 @@
         if (warnEl) warnEl.classList.add("hidden");
         if (replaceBtn) replaceBtn.classList.add("hidden");
       }
+
+        clearTimeout(addStripCategorizationTimer);
+        const requestId = ++addStripCategorizationRequest;
+        addStripCategorizationTimer = setTimeout(async () => {
+          try {
+            const result = await applyCategorizedStrip(rawName);
+            if (requestId !== addStripCategorizationRequest) return;
+            modalDetectedSalt = result.genericSalt || rawName;
+            if (catInput) catInput.value = result.category || "General Care";
+            if (timeSelect) timeSelect.value = result.timeSlot || "08:00 AM • Morning";
+            if (engInput) engInput.value = result.englishNote || "Take 1 tablet after food.";
+            if (telInput) telInput.value = result.teluguNote || "భోజనం తర్వాత 1 బిళ్ళ వేసుకోండి";
+            if (badgeEl) badgeEl.textContent = `Category: ${result.category || "General Care"}`;
+            if (saltEl) saltEl.textContent = `Salt: ${result.genericSalt || rawName}`;
+
+            const patient = patientsDB[activePatientKey];
+            const duplicate = patient.medications.find(
+              (med) => normalizeGenericSalt(med.genericSalt) === normalizeGenericSalt(result.genericSalt)
+            );
+            if (duplicate) {
+              modalDuplicateMedId = duplicate.id;
+              if (statusBox) statusBox.className = "bg-pure rounded-2xl p-3.5 border-2 border-emergency space-y-1.5";
+              if (warnEl) {
+                warnEl.textContent = `Duplicate Salt Blocked: ${patient.shortName} already takes ${duplicate.name} (${result.genericSalt}).`;
+                warnEl.classList.remove("hidden");
+              }
+              if (replaceBtn) replaceBtn.classList.remove("hidden");
+            } else {
+              modalDuplicateMedId = null;
+              if (statusBox) statusBox.className = "bg-sage rounded-2xl p-3.5 border border-secondary/60 space-y-1.5";
+              if (warnEl) warnEl.classList.add("hidden");
+              if (replaceBtn) replaceBtn.classList.add("hidden");
+            }
+          } catch (error) {
+            console.warn("Gemini add-strip categorization unavailable:", error.message);
+          }
+        }, 450);
     }
 
     async function saveNewMedicineStrip(replaceDuplicate) {
@@ -1906,7 +1966,7 @@
 
     let lastSafeAiItems = [];
 
-    function analyzePrescriptionWithAI() {
+    async function analyzePrescriptionWithAI() {
       const text = (document.getElementById("aiPrescriptionInput")?.value || "").trim();
       const resultsEl = document.getElementById("aiAnalysisResults");
       const badgeEl = document.getElementById("aiAnalysisBadge");
@@ -1914,104 +1974,90 @@
       if (!resultsEl) return;
 
       const patient = patientsDB[activePatientKey];
-      const tokens = text.split(",").map((s) => s.trim()).filter(Boolean);
       lastSafeAiItems = [];
-
-      let html = "";
-      let hasDuplicate = false;
-
-      tokens.forEach((raw) => {
-        const lower = raw.toLowerCase();
-        let name = raw.split(" ")[0] + (raw.split(" ")[1] && !raw.split(" ")[1].includes("-") ? " " + raw.split(" ")[1] : "");
-        let salt = name;
-        let category = "General Care";
-        let slot = "08:00 AM • Morning";
-        let eng = "Take 1 tablet after food.";
-        let tel = "భోజనం తర్వాత 1 బిళ్ళ వేసుకోండి";
-
-        if (lower.includes("telm")) {
-          salt = "Telmisartan 40mg";
-          category = "Blood Pressure";
-          eng = "Take 1 tablet after breakfast.";
-          tel = "టిఫిన్ తర్వాత 1 బిళ్ళ వేసుకోండి";
-        } else if (lower.includes("pan")) {
-          salt = "Pantoprazole 40mg";
-          category = "Gastro / Acidity";
-          eng = "Take 1 capsule before breakfast.";
-          tel = "టిఫిన్ ముందు 1 బిళ్ళ వేసుకోండి";
-        } else if (lower.includes("shelcal")) {
-          salt = "Calcium + Vitamin D3";
-          category = "Supplements";
-          slot = "01:30 PM • Afternoon";
-          eng = "Take 1 tablet after lunch.";
-          tel = "మధ్యాహ్నం భోజనం తర్వాత 1 బిళ్ళ";
-        } else if (lower.includes("dolo")) {
-          salt = "Paracetamol 650mg";
-          category = "Pain / Fever";
-          slot = "01:30 PM • Afternoon";
-          eng = "Take 1 tablet after food for fever.";
-          tel = "జ్వరం ఉంటే భోజనం తర్వాత 1 బిళ్ళ";
-        } else if (lower.includes("neurobion")) {
-          salt = "Vitamin B-Complex";
-          category = "Supplements";
-          slot = "01:30 PM • Afternoon";
-          eng = "Take 1 tablet after lunch.";
-          tel = "మధ్యాహ్నం భోజనం తర్వాత 1 బిళ్ళ";
-        }
-
-        const isDup = patient.medications.some(
-          (m) => (m.genericSalt || "").toLowerCase() === salt.toLowerCase()
-        );
-
-        if (isDup) {
-          hasDuplicate = true;
-          html += `
-            <div class="bg-pure rounded-2xl p-3.5 border-2 border-emergency space-y-1">
-              <div class="flex items-center justify-between gap-2">
-                <span class="text-xs font-extrabold text-emergency uppercase">✕ Duplicate Salt Blocked</span>
-                <span class="bg-cream text-darkgreen text-[11px] font-extrabold px-2 py-0.5 rounded-md">${escapeHtml(category)}</span>
-              </div>
-              <p class="text-sm font-extrabold text-darkgreen">${escapeHtml(name)} (${escapeHtml(salt)})</p>
-              <p class="text-xs text-emergency font-bold">Already active in ${escapeHtml(patient.shortName)}'s schedule — blocked to prevent double-dosing.</p>
-            </div>`;
-        } else {
-          lastSafeAiItems.push({
-            id: "med_ai_" + Math.random().toString(36).slice(2, 7),
-            name,
-            genericSalt: salt,
-            category,
-            timeSlot: slot,
-            englishNote: eng,
-            teluguNote: tel,
-            remainingTablets: 10,
-            status: "PENDING",
-            takenAt: ""
-          });
-          html += `
-            <div class="bg-pure rounded-2xl p-3.5 border border-primary/50 space-y-1">
-              <div class="flex items-center justify-between gap-2">
-                <span class="text-xs font-extrabold text-primary uppercase">✓ Safe &amp; Categorized</span>
-                <span class="bg-sage text-primary text-[11px] font-extrabold px-2 py-0.5 rounded-md">${escapeHtml(category)}</span>
-              </div>
-              <p class="text-sm font-extrabold text-darkgreen">${escapeHtml(name)} (${escapeHtml(salt)})</p>
-              <p class="text-xs text-darkgreen/80">${escapeHtml(tel)}</p>
-            </div>`;
-        }
-      });
-
-      resultsEl.innerHTML = html || `<div class="bg-pure rounded-2xl p-4 text-sm text-darkgreen">Enter medicine names above to analyze.</div>`;
-      if (badgeEl) {
-        badgeEl.textContent = hasDuplicate ? "Duplicate Caught!" : "All Safe";
-        badgeEl.className = hasDuplicate
-          ? "bg-emergency text-pure text-xs font-extrabold px-2.5 py-1 rounded-lg"
-          : "bg-primary text-pure text-xs font-extrabold px-2.5 py-1 rounded-lg";
+      if (!text) {
+        resultsEl.innerHTML = `<div class="bg-pure rounded-2xl p-4 text-sm text-darkgreen">Enter medicine names above to analyze.</div>`;
+        footerEl?.classList.add("hidden");
+        return;
       }
-      if (footerEl) {
-        if (lastSafeAiItems.length > 0) {
-          footerEl.classList.remove("hidden");
-        } else {
-          footerEl.classList.add("hidden");
+
+      resultsEl.innerHTML = `<div class="bg-sage rounded-2xl p-4 text-sm font-bold text-darkgreen">Gemini is analyzing the prescription...</div>`;
+
+      try {
+        const response = await fetch("/api/prescription/analyze", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text })
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Prescription analysis failed.");
+
+        let html = "";
+        let hasDuplicate = false;
+        for (const item of data.items || []) {
+          const name = item.name || "Medicine";
+          const salt = item.genericSalt || name;
+          const category = item.category || "General Care";
+          const slot = item.timeSlot || "08:00 AM • Morning";
+          const eng = item.englishNote || "Take 1 tablet after food.";
+          const tel = item.teluguNote || "భోజనం తర్వాత 1 బిళ్ళ వేసుకోండి";
+          const isDup = patient.medications.some(
+            (med) => normalizeGenericSalt(med.genericSalt) === normalizeGenericSalt(salt)
+          );
+
+          if (isDup) {
+            hasDuplicate = true;
+            html += `
+              <div class="bg-pure rounded-2xl p-3.5 border-2 border-emergency space-y-1">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-extrabold text-emergency uppercase">✕ Duplicate Salt Blocked</span>
+                  <span class="bg-cream text-darkgreen text-[11px] font-extrabold px-2 py-0.5 rounded-md">${escapeHtml(category)}</span>
+                </div>
+                <p class="text-sm font-extrabold text-darkgreen">${escapeHtml(name)} (${escapeHtml(salt)})</p>
+                <p class="text-xs text-emergency font-bold">Already active in ${escapeHtml(patient.shortName)}'s schedule — blocked to prevent double-dosing.</p>
+              </div>`;
+          } else {
+            lastSafeAiItems.push({
+              id: "med_ai_" + Math.random().toString(36).slice(2, 7),
+              name,
+              genericSalt: salt,
+              category,
+              timeSlot: slot,
+              englishNote: eng,
+              teluguNote: tel,
+              remainingTablets: 10,
+              status: "PENDING",
+              takenAt: ""
+            });
+            html += `
+              <div class="bg-pure rounded-2xl p-3.5 border border-primary/50 space-y-1">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-extrabold text-primary uppercase">✓ Safe &amp; Categorized</span>
+                  <span class="bg-sage text-primary text-[11px] font-extrabold px-2 py-0.5 rounded-md">${escapeHtml(category)}</span>
+                </div>
+                <p class="text-sm font-extrabold text-darkgreen">${escapeHtml(name)} (${escapeHtml(salt)})</p>
+                <p class="text-xs text-darkgreen/80">${escapeHtml(tel)}</p>
+              </div>`;
+          }
         }
+
+        resultsEl.innerHTML = html || `<div class="bg-pure rounded-2xl p-4 text-sm text-darkgreen">No clear medicine entries found.</div>`;
+        if (badgeEl) {
+          badgeEl.textContent = hasDuplicate ? "Duplicate Caught!" : "All Safe";
+          badgeEl.className = hasDuplicate
+            ? "bg-emergency text-pure text-xs font-extrabold px-2.5 py-1 rounded-lg"
+            : "bg-primary text-pure text-xs font-extrabold px-2.5 py-1 rounded-lg";
+        }
+        if (footerEl) {
+          footerEl.classList.toggle("hidden", lastSafeAiItems.length === 0);
+        }
+      } catch (error) {
+        resultsEl.innerHTML = `<div class="bg-pure rounded-2xl p-4 border-2 border-emergency text-sm font-bold text-emergency">${escapeHtml(error.message)}</div>`;
+        if (badgeEl) {
+          badgeEl.textContent = "AI unavailable";
+          badgeEl.className = "bg-emergency text-pure text-xs font-extrabold px-2.5 py-1 rounded-lg";
+        }
+        footerEl?.classList.add("hidden");
       }
     }
 
