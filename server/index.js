@@ -1,6 +1,14 @@
 import "dotenv/config";
 import express from "express";
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import * as webpush from "web-push";
 import { createClient } from "@supabase/supabase-js";
+import {
+  getDueReminderOccurrences,
+  getExplicitClockTimes,
+  getLocalDateTime,
+  isReminderTime
+} from "../shared/medication-reminders.js";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -10,6 +18,11 @@ const apiKey = process.env.GEMINI_API_KEY;
 const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const vapidPublicKey = process.env.VAPID_PUBLIC_KEY || "";
+const vapidPrivateKey = process.env.VAPID_PRIVATE_KEY || "";
+const vapidSubject = process.env.VAPID_SUBJECT || "";
+const pushConfigured = Boolean(vapidPublicKey && vapidPrivateKey && vapidSubject);
+const pushActionTokenLifetimeMs = 7 * 24 * 60 * 60 * 1000;
 const rootDirectory = path.dirname(fileURLToPath(import.meta.url));
 const medicalImageCache = new Map();
 const medicalImageCacheTtlMs = 30 * 60 * 1000;
@@ -44,9 +57,930 @@ function rollbackCreatedAuthUser(userId) {
   });
 }
 
+if (pushConfigured) {
+  webpush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
+  console.info("[push] VAPID details initialized; key values redacted.");
+}
+
+function getPushConfigurationError() {
+  if (!pushConfigured) {
+    return "Set VAPID_SUBJECT, VAPID_PUBLIC_KEY, and VAPID_PRIVATE_KEY in the Express server environment.";
+  }
+  if (!supabaseAdmin) {
+    return "Set SUPABASE_SERVICE_ROLE_KEY and SUPABASE_URL (or VITE_SUPABASE_URL) in the Express server environment.";
+  }
+  return "";
+}
+
+console.info("[push] Startup configuration", {
+  supabaseUrlConfigured: Boolean(supabaseUrl),
+  serviceRoleKeyConfigured: Boolean(serviceRoleKey),
+  vapidSubjectConfigured: Boolean(vapidSubject),
+  vapidPublicKeyConfigured: Boolean(vapidPublicKey),
+  vapidPrivateKeyConfigured: Boolean(vapidPrivateKey)
+});
+
 app.get("/api/health", (_req, res) => {
   res.json({ status: "ok" });
 });
+
+function isValidTimeZone(value) {
+  if (typeof value !== "string" || !value) return false;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function getUserFromRequest(req) {
+  const accessToken = req.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
+  if (!accessToken) return { error: "Sign in to enable medication reminders.", status: 401 };
+  if (!supabaseAdmin) return { error: "Push notification storage is not configured.", status: 503 };
+
+  const { data, error } = await supabaseAdmin.auth.getUser(accessToken);
+  if (error || !data?.user) return { error: "Your session is invalid. Sign in again.", status: 401 };
+  return { user: data.user };
+}
+
+async function removePushSubscription(pushSubscription, reason, statusCode = null) {
+  if (!pushSubscription?.id) return false;
+  const { error } = await supabaseAdmin
+    .from("medication_push_subscriptions")
+    .delete()
+    .eq("id", pushSubscription.id);
+  if (error) {
+    console.error("[push] Could not remove invalid subscription", {
+      subscriptionId: pushSubscription.id,
+      reason,
+      statusCode,
+      error: error.message
+    });
+    return false;
+  }
+  console.warn("[push] Removed invalid subscription", {
+    subscriptionId: pushSubscription.id,
+    reason,
+    statusCode
+  });
+  return true;
+}
+
+async function sendPushNotification(pushSubscription, payload, context) {
+  const subscription = pushSubscription?.subscription;
+  const endpointIsHttps = typeof subscription?.endpoint === "string" &&
+    URL.canParse(subscription.endpoint) &&
+    new URL(subscription.endpoint).protocol === "https:";
+  if (
+    !endpointIsHttps ||
+    typeof subscription?.keys?.p256dh !== "string" ||
+    typeof subscription?.keys?.auth !== "string"
+  ) {
+    await removePushSubscription(pushSubscription, "malformed subscription");
+    return { sent: false, removed: true, statusCode: 400 };
+  }
+
+  try {
+    await webpush.sendNotification(subscription, payload, { TTL: 120 });
+    console.info(`[push] ${context} send accepted by push service`, {
+      subscriptionId: pushSubscription.id
+    });
+    return { sent: true, removed: false, statusCode: null };
+  } catch (error) {
+    const statusCode = Number.isInteger(error?.statusCode) ? error.statusCode : null;
+    const shouldRemove = [400, 404, 410].includes(statusCode);
+    if (shouldRemove) {
+      await removePushSubscription(
+        pushSubscription,
+        statusCode === 400 ? "push service rejected subscription" : "subscription expired",
+        statusCode
+      );
+    }
+    console.error(`[push] ${context} send failed`, {
+      subscriptionId: pushSubscription.id,
+      statusCode,
+      errorName: error?.name || "Error",
+      ...(statusCode === 401 || statusCode === 403
+        ? { hint: "Check that the VAPID key pair matches the key used to create this subscription." }
+        : {})
+    });
+    return { sent: false, removed: shouldRemove, statusCode };
+  }
+}
+
+function createReminderActionToken(claims) {
+  const tokenId = randomUUID();
+  const encodedClaims = Buffer.from(JSON.stringify({
+    ...claims,
+    expiresAt: Date.now() + pushActionTokenLifetimeMs,
+    tokenId
+  })).toString("base64url");
+  const signature = createHmac("sha256", serviceRoleKey).update(encodedClaims).digest("base64url");
+  return { token: `${encodedClaims}.${signature}`, tokenId };
+}
+
+function verifyReminderActionToken(token) {
+  if (typeof token !== "string") return null;
+  const [encodedClaims, signature, extra] = token.split(".");
+  if (!encodedClaims || !signature || extra !== undefined) return null;
+  const expected = createHmac("sha256", serviceRoleKey).update(encodedClaims).digest();
+  const provided = Buffer.from(signature, "base64url");
+  if (expected.length !== provided.length || !timingSafeEqual(expected, provided)) return null;
+  try {
+    const claims = JSON.parse(Buffer.from(encodedClaims, "base64url").toString());
+    if (!claims || typeof claims !== "object" || claims.expiresAt <= Date.now()) return null;
+    return claims;
+  } catch {
+    return null;
+  }
+}
+
+function isValidLocalDate(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
+function makeReminderDelivery(subscriptionId, patientId, medicationId, localDate, time, timeZone) {
+  return {
+    subscription_id: subscriptionId,
+    patient_id: patientId,
+    medication_id: medicationId,
+    local_date: localDate,
+    reminder_time: `${time}:00`,
+    timezone: timeZone
+  };
+}
+
+function getMedicationNotificationPayload({
+  medication,
+  delivery,
+  actionToken,
+  snoozed = false
+}) {
+  const dose = String(medication.dosage || medication.dose || medication.strength || "").trim();
+  const instructions = String(medication.englishNote || medication.prescriptionDirections || "").trim();
+  const detail = [
+    `Due ${delivery.reminder_time.slice(0, 5)}`,
+    dose ? `Dose: ${dose}` : "",
+    instructions
+  ].filter(Boolean).join(" · ").slice(0, 220);
+  const occurrenceKey = [
+    delivery.patient_id,
+    delivery.medication_id,
+    delivery.local_date,
+    delivery.reminder_time.slice(0, 5),
+    delivery.timezone
+  ].join("|");
+  const snoozeKey = snoozed ? `|snooze|${delivery.snoozed_until || ""}` : "";
+  const tokenData = actionToken ? verifyReminderActionToken(actionToken) : null;
+  return JSON.stringify({
+    title: snoozed ? `Snoozed reminder: ${medication.name}` : `Medication reminder: ${medication.name}`,
+    body: detail || "A scheduled medicine reminder is due.",
+    tag: `careloop-${createHmac("sha256", serviceRoleKey).update(occurrenceKey + snoozeKey).digest("hex").slice(0, 40)}`,
+    url: `/?medicationId=${encodeURIComponent(medication.id)}`,
+    patientId: delivery.patient_id,
+    medicationId: medication.id,
+    medicationName: medication.name,
+    dosage: dose,
+    instructions,
+    scheduledTime: delivery.reminder_time.slice(0, 5),
+    localDate: delivery.local_date,
+    timezone: delivery.timezone,
+    snoozed,
+    ...(snoozed ? { snoozedUntil: delivery.snoozed_until } : {}),
+    actions: [
+      { action: "taken", title: "Taken" },
+      { action: "snooze", title: "Snooze 5m" }
+    ],
+    actionToken,
+    occurrenceKey: `${occurrenceKey}${snoozeKey}`,
+    ...(tokenData?.tokenId ? { actionTokenId: tokenData.tokenId } : {})
+  });
+}
+
+async function saveReminderAction({
+  userId,
+  patient,
+  medicationId,
+  localDate,
+  reminderTime,
+  timeZone,
+  action,
+  snoozeMinutes = 5
+}) {
+  const medication = patient.data?.medications?.find((item) => item.id === medicationId);
+  if (!medication || !Array.isArray(medication.reminderTimes) || !medication.reminderTimes.includes(reminderTime)) {
+    return { error: "This reminder is not part of the patient's saved medication schedule.", status: 400 };
+  }
+
+  const { data: subscriptions, error: subscriptionError } = await supabaseAdmin
+    .from("medication_push_subscriptions")
+    .select("id")
+    .eq("user_id", userId)
+    .eq("timezone", timeZone);
+  if (subscriptionError) {
+    console.error("[push] Could not load devices for reminder action", {
+      error: subscriptionError.message
+    });
+    return { error: "Could not save this reminder action.", status: 502 };
+  }
+
+  const now = new Date();
+  const snoozedUntil = action === "snooze"
+    ? new Date(now.getTime() + snoozeMinutes * 60_000).toISOString()
+    : null;
+  const rows = (subscriptions || []).map(({ id: subscriptionId }) => ({
+    ...makeReminderDelivery(subscriptionId, patient.id, medicationId, localDate, reminderTime, timeZone),
+    delivery_status: action === "taken" ? "taken" : "snoozed",
+    snoozed_until: snoozedUntil,
+    acknowledged_at: action === "taken" ? now.toISOString() : null,
+    action_token_id: null,
+    lease_token: null,
+    lease_until: null
+  }));
+  if (rows.length) {
+    const { error: actionError } = await supabaseAdmin
+      .from("medication_reminder_deliveries")
+      .upsert(rows, {
+        onConflict: "subscription_id,patient_id,medication_id,local_date,reminder_time,timezone"
+      });
+    if (actionError) {
+      console.error("[push] Could not persist reminder action", {
+        action,
+        error: actionError.message
+      });
+      return { error: "Could not save this reminder action.", status: 502 };
+    }
+  }
+
+  return { snoozedUntil, deviceCount: rows.length };
+}
+
+async function updatePatientMedicationTaken(patient, claims) {
+  const data = structuredClone(patient.data);
+  const medication = data.medications?.find((item) => item.id === claims.medicationId);
+  if (!medication) return { error: "The scheduled medicine no longer exists.", status: 404 };
+
+  const occurrenceKey = [
+    claims.medicationId,
+    claims.localDate,
+    claims.reminderTime,
+    claims.timezone
+  ].join("|");
+  const takenKeys = Array.isArray(medication.takenReminderKeys)
+    ? medication.takenReminderKeys.filter((key) => typeof key === "string")
+    : [];
+  if (!takenKeys.includes(occurrenceKey)) {
+    if (Number(medication.remainingTablets) > 0) medication.remainingTablets -= 1;
+    medication.takenReminderKeys = [...takenKeys.slice(-59), occurrenceKey];
+  }
+  medication.status = "TAKEN";
+  medication.takenDate = claims.localDate;
+  medication.takenAt = new Intl.DateTimeFormat("en-US", {
+    timeZone: claims.timezone,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23"
+  }).format(new Date());
+
+  const { error } = await supabaseAdmin
+    .from("patients")
+    .update({ data })
+    .eq("id", patient.id)
+    .eq("patient_user_id", patient.patient_user_id);
+  if (error) {
+    console.error("[push] Could not save medication as taken", {
+      medicationId: claims.medicationId,
+      error: error.message
+    });
+    return { error: "Reminder was acknowledged, but the medication record could not be updated.", status: 502 };
+  }
+  return { data };
+}
+
+async function claimReminderDelivery(delivery, now, actionTokenId, expectedStatus) {
+  const leaseToken = randomUUID();
+  let query = supabaseAdmin
+    .from("medication_reminder_deliveries")
+    .update({
+      delivery_status: "sending",
+      snoozed_until: null,
+      action_token_id: actionTokenId,
+      lease_token: leaseToken,
+      lease_until: new Date(now.getTime() + 60_000).toISOString()
+    })
+    .match(delivery)
+    .eq("delivery_status", expectedStatus);
+  if (expectedStatus === "snoozed") {
+    query = query.lte("snoozed_until", now.toISOString());
+  } else if (expectedStatus === "sending") {
+    query = query.lte("lease_until", now.toISOString());
+  }
+  const { data, error } = await query.select("lease_token").maybeSingle();
+  if (error) {
+    console.error("[push] Could not claim reminder delivery", {
+      subscriptionId: delivery.subscription_id,
+      error: error.message
+    });
+    return null;
+  }
+  return data?.lease_token || null;
+}
+
+async function sendReminderDelivery({
+  patient,
+  medication,
+  pushSubscription,
+  delivery,
+  now,
+  snoozed = false,
+  snoozedUntil = null,
+  expectedStatus = "pending",
+  stats
+}) {
+  const reminderTime = delivery.reminder_time.slice(0, 5);
+  const claims = {
+    userId: patient.patient_user_id,
+    patientId: patient.id,
+    subscriptionId: pushSubscription.id,
+    medicationId: medication.id,
+    localDate: delivery.local_date,
+    reminderTime,
+    timezone: delivery.timezone
+  };
+  const { token, tokenId } = createReminderActionToken(claims);
+  const leaseToken = await claimReminderDelivery(delivery, now, tokenId, expectedStatus);
+  if (!leaseToken) return false;
+
+  const payload = getMedicationNotificationPayload({
+    medication,
+    delivery: snoozed ? { ...delivery, snoozed_until: snoozedUntil } : delivery,
+    actionToken: token,
+    snoozed
+  });
+  const sendResult = await sendPushNotification(pushSubscription, payload, snoozed ? "snoozed" : "scheduled");
+  if (sendResult.sent) {
+    const { error } = await supabaseAdmin
+      .from("medication_reminder_deliveries")
+      .update({
+        delivery_status: "sent",
+        sent_at: new Date().toISOString(),
+        lease_token: null,
+        lease_until: null
+      })
+      .match(delivery)
+      .eq("lease_token", leaseToken);
+    if (error) {
+      console.error("[push] Could not mark notification as sent", {
+        subscriptionId: delivery.subscription_id,
+        error: error.message
+      });
+    }
+    stats.sent += 1;
+    return true;
+  }
+
+  stats.failed += 1;
+  if (!sendResult.removed) {
+    const retryState = snoozed ? "snoozed" : "pending";
+    const { error } = await supabaseAdmin
+      .from("medication_reminder_deliveries")
+      .update({
+        delivery_status: retryState,
+        snoozed_until: snoozed ? new Date(now.getTime() + 60_000).toISOString() : null,
+        action_token_id: null,
+        lease_token: null,
+        lease_until: null
+      })
+      .match(delivery)
+      .eq("lease_token", leaseToken);
+    if (error) {
+      console.error("[push] Could not release failed delivery for retry", {
+        subscriptionId: delivery.subscription_id,
+        error: error.message
+      });
+    }
+  }
+  return false;
+}
+
+async function processDueSnoozedReminders(now, stats) {
+  while (true) {
+    const { data: deliveries, error } = await supabaseAdmin
+      .from("medication_reminder_deliveries")
+      .select("subscription_id, patient_id, medication_id, local_date, reminder_time, timezone, snoozed_until")
+      .eq("delivery_status", "snoozed")
+      .lte("snoozed_until", now.toISOString())
+      .limit(100);
+    if (error) throw error;
+    if (!deliveries?.length) return;
+
+    let claimedCount = 0;
+    for (const row of deliveries) {
+      const delivery = makeReminderDelivery(
+        row.subscription_id,
+        row.patient_id,
+        row.medication_id,
+        row.local_date,
+        row.reminder_time.slice(0, 5),
+        row.timezone
+      );
+      const { data: patient, error: patientError } = await supabaseAdmin
+        .from("patients")
+        .select("id, patient_user_id, data")
+        .eq("id", row.patient_id)
+        .maybeSingle();
+      const { data: pushSubscription, error: pushSubscriptionError } = await supabaseAdmin
+        .from("medication_push_subscriptions")
+        .select("id, user_id, endpoint, subscription, timezone")
+        .eq("id", row.subscription_id)
+        .maybeSingle();
+      if (patientError || pushSubscriptionError) {
+        console.error("[push] Could not load snoozed reminder destination", {
+          subscriptionId: row.subscription_id,
+          patientError: patientError?.message,
+          subscriptionError: pushSubscriptionError?.message
+        });
+        continue;
+      }
+      const medication = patient?.data?.medications?.find((item) => item.id === row.medication_id);
+      if (
+        !patient ||
+        !pushSubscription ||
+        patient.patient_user_id !== pushSubscription.user_id ||
+        pushSubscription.timezone !== row.timezone ||
+        !medication?.reminderTimes?.includes(row.reminder_time.slice(0, 5))
+      ) {
+        const { error: deleteError } = await supabaseAdmin
+          .from("medication_reminder_deliveries")
+          .delete()
+          .match(delivery);
+        if (deleteError) {
+          console.error("[push] Could not discard stale snoozed reminder", {
+            subscriptionId: row.subscription_id,
+            error: deleteError.message
+          });
+        }
+        continue;
+      }
+
+      stats.snoozedDue += 1;
+      const sent = await sendReminderDelivery({
+        patient,
+        medication,
+        pushSubscription,
+        delivery,
+        now,
+        snoozed: true,
+        snoozedUntil: row.snoozed_until,
+        expectedStatus: "snoozed",
+        stats
+      });
+      if (sent) claimedCount += 1;
+    }
+
+    if (claimedCount === 0) return;
+  }
+}
+
+app.get("/api/push/vapid-public-key", (_req, res) => {
+  const configurationError = getPushConfigurationError();
+  if (configurationError) {
+    return res.status(503).json({ error: configurationError });
+  }
+  return res.json({ publicKey: vapidPublicKey });
+});
+
+app.post("/api/push/subscriptions", async (req, res) => {
+  const configurationError = getPushConfigurationError();
+  if (configurationError) {
+    return res.status(503).json({ error: configurationError });
+  }
+
+  const auth = await getUserFromRequest(req);
+  if (auth.error) return res.status(auth.status).json({ error: auth.error });
+  const { data: patient, error: patientError } = await supabaseAdmin
+    .from("patients")
+    .select("id")
+    .eq("patient_user_id", auth.user.id)
+    .maybeSingle();
+  if (patientError) {
+    console.error("Could not verify patient reminder subscription:", patientError.message);
+    return res.status(502).json({ error: "Could not verify this patient account." });
+  }
+  if (!patient) return res.status(403).json({ error: "Only a linked patient account can enable medication reminders." });
+
+  const subscription = req.body?.subscription;
+  const timeZone = req.body?.timezone;
+  const previousEndpoint = req.body?.previousEndpoint;
+  if (
+    !subscription ||
+    typeof subscription.endpoint !== "string" ||
+    !subscription.endpoint.startsWith("https://") ||
+    typeof subscription.keys?.p256dh !== "string" ||
+    typeof subscription.keys?.auth !== "string" ||
+    !isValidTimeZone(timeZone) ||
+    (previousEndpoint !== undefined &&
+      (typeof previousEndpoint !== "string" || !previousEndpoint.startsWith("https://")))
+  ) {
+    return res.status(400).json({ error: "The browser push subscription or device timezone is invalid." });
+  }
+
+  const { error: saveError } = await supabaseAdmin
+    .from("medication_push_subscriptions")
+    .upsert({
+      endpoint: subscription.endpoint,
+      user_id: auth.user.id,
+      timezone: timeZone,
+      updated_at: new Date().toISOString(),
+      subscription
+    }, { onConflict: "endpoint" });
+  if (saveError) {
+    console.error("Could not save patient push subscription:", saveError.message);
+    return res.status(502).json({ error: "Could not enable medication reminders on this device." });
+  }
+  if (previousEndpoint && previousEndpoint !== subscription.endpoint) {
+    const { error: removeError } = await supabaseAdmin
+      .from("medication_push_subscriptions")
+      .delete()
+      .eq("user_id", auth.user.id)
+      .eq("endpoint", previousEndpoint);
+    if (removeError) {
+      console.error("[push] Could not remove this device's old subscription", {
+        error: removeError.message
+      });
+    }
+  }
+  console.info("[push] Patient device subscription saved", { timezone: timeZone });
+  return res.status(201).json({ enabled: true });
+});
+
+app.post("/api/push/test", async (req, res) => {
+  const configurationError = getPushConfigurationError();
+  if (configurationError) {
+    return res.status(503).json({ error: configurationError });
+  }
+
+  const auth = await getUserFromRequest(req);
+  if (auth.error) return res.status(auth.status).json({ error: auth.error });
+  const { data: patient, error: patientError } = await supabaseAdmin
+    .from("patients")
+    .select("id")
+    .eq("patient_user_id", auth.user.id)
+    .maybeSingle();
+  if (patientError) {
+    console.error("[push] Could not verify test notification patient:", patientError.message);
+    return res.status(502).json({ error: "Could not verify this patient account." });
+  }
+  if (!patient) return res.status(403).json({ error: "Only a linked patient account can test medication reminders." });
+
+  const { data: subscriptions, error: subscriptionError } = await supabaseAdmin
+    .from("medication_push_subscriptions")
+    .select("id, subscription")
+    .eq("user_id", auth.user.id);
+  if (subscriptionError) {
+    console.error("[push] Could not load subscriptions for test notification:", subscriptionError.message);
+    return res.status(502).json({ error: "Could not load this patient's notification devices." });
+  }
+  if (!subscriptions?.length) {
+    return res.status(404).json({ error: "No notification device is registered. Enable medication alarms on this device first." });
+  }
+
+  console.info("[push] Immediate test requested", { subscriptionCount: subscriptions.length });
+  const payload = JSON.stringify({
+    title: "CareLoop test notification",
+    body: "Push notifications are reaching this device.",
+    tag: `careloop-test-${randomUUID()}`,
+    url: "/"
+  });
+  const results = await Promise.all(
+    subscriptions.map((subscription) => sendPushNotification(subscription, payload, "test"))
+  );
+  const sent = results.filter((result) => result.sent).length;
+  const removed = results.filter((result) => result.removed).length;
+  const failed = results.length - sent - removed;
+  console.info("[push] Immediate test completed", {
+    subscriptionCount: results.length,
+    sent,
+    failed,
+    removed
+  });
+  if (!sent) {
+    return res.status(502).json({
+      error: "The push service did not accept a notification. Check the server logs for the failure status.",
+      sent,
+      failed,
+      removed,
+      statusCodes: results.map((result) => result.statusCode).filter(Boolean)
+    });
+  }
+  return res.json({ sent, failed, removed });
+});
+
+app.post("/api/reminders/action", async (req, res) => {
+  if (!supabaseAdmin) {
+    return res.status(503).json({ error: "Supabase server credentials are not configured." });
+  }
+  const auth = await getUserFromRequest(req);
+  if (auth.error) return res.status(auth.status).json({ error: auth.error });
+
+  const { data: patient, error: patientError } = await supabaseAdmin
+    .from("patients")
+    .select("id, patient_user_id, data")
+    .eq("patient_user_id", auth.user.id)
+    .maybeSingle();
+  if (patientError) {
+    console.error("[push] Could not load patient for reminder action", { error: patientError.message });
+    return res.status(502).json({ error: "Could not verify this patient account." });
+  }
+  if (!patient) return res.status(403).json({ error: "Only a linked patient can update this reminder." });
+
+  const { medicationId, localDate, reminderTime, timezone, action } = req.body || {};
+  const snoozeMinutes = req.body?.snoozeMinutes ?? 5;
+  if (
+    typeof medicationId !== "string" ||
+    !isValidLocalDate(localDate) ||
+    !isReminderTime(reminderTime) ||
+    !isValidTimeZone(timezone) ||
+    !["taken", "snooze"].includes(action) ||
+    (action === "snooze" && ![5, 10].includes(snoozeMinutes))
+  ) {
+    return res.status(400).json({ error: "The reminder action details are invalid." });
+  }
+
+  const result = await saveReminderAction({
+    userId: auth.user.id,
+    patient,
+    medicationId,
+    localDate,
+    reminderTime,
+    timeZone: timezone,
+    action,
+    snoozeMinutes
+  });
+  if (result.error) return res.status(result.status).json({ error: result.error });
+  let patientData;
+  if (action === "taken") {
+    const takenResult = await updatePatientMedicationTaken(patient, {
+      medicationId,
+      localDate,
+      reminderTime,
+      timezone
+    });
+    if (takenResult.error) return res.status(takenResult.status).json({ error: takenResult.error });
+    patientData = takenResult.data;
+  }
+  return res.json({ action, ...result, ...(patientData ? { patientData } : {}) });
+});
+
+app.post("/api/push/action", async (req, res) => {
+  if (!supabaseAdmin) {
+    return res.status(503).json({ error: "Supabase server credentials are not configured." });
+  }
+  const action = req.body?.action;
+  const claims = verifyReminderActionToken(req.body?.token);
+  if (!claims || !["taken", "snooze"].includes(action)) {
+    return res.status(401).json({ error: "This reminder action is invalid or expired." });
+  }
+  if (
+    typeof claims.userId !== "string" ||
+    typeof claims.patientId !== "string" ||
+    typeof claims.subscriptionId !== "string" ||
+    typeof claims.medicationId !== "string" ||
+    !isValidLocalDate(claims.localDate) ||
+    !isReminderTime(claims.reminderTime) ||
+    !isValidTimeZone(claims.timezone) ||
+    typeof claims.tokenId !== "string"
+  ) {
+    return res.status(401).json({ error: "This reminder action is invalid or expired." });
+  }
+
+  const { data: subscription, error: subscriptionError } = await supabaseAdmin
+    .from("medication_push_subscriptions")
+    .select("id, user_id")
+    .eq("id", claims.subscriptionId)
+    .maybeSingle();
+  if (subscriptionError) {
+    console.error("[push] Could not verify notification action subscription", {
+      error: subscriptionError.message
+    });
+    return res.status(502).json({ error: "Could not verify this notification device." });
+  }
+  if (!subscription || subscription.user_id !== claims.userId) {
+    return res.status(403).json({ error: "This notification is no longer linked to the patient account." });
+  }
+
+  const { data: patient, error: patientError } = await supabaseAdmin
+    .from("patients")
+    .select("id, patient_user_id, data")
+    .eq("id", claims.patientId)
+    .maybeSingle();
+  if (patientError) {
+    console.error("[push] Could not load patient for notification action", { error: patientError.message });
+    return res.status(502).json({ error: "Could not verify this patient account." });
+  }
+  if (!patient || patient.patient_user_id !== claims.userId) {
+    return res.status(403).json({ error: "This notification is not authorized for this patient." });
+  }
+
+  const delivery = makeReminderDelivery(
+    claims.subscriptionId,
+    claims.patientId,
+    claims.medicationId,
+    claims.localDate,
+    claims.reminderTime,
+    claims.timezone
+  );
+  const { data: currentDelivery, error: deliveryError } = await supabaseAdmin
+    .from("medication_reminder_deliveries")
+    .select("delivery_status, action_token_id")
+    .match(delivery)
+    .maybeSingle();
+  if (deliveryError) {
+    console.error("[push] Could not verify notification action state", { error: deliveryError.message });
+    return res.status(502).json({ error: "Could not verify this reminder." });
+  }
+  if (
+    !currentDelivery ||
+    currentDelivery.action_token_id !== claims.tokenId ||
+    currentDelivery.delivery_status === "taken"
+  ) {
+    return res.status(409).json({ error: "This reminder was already handled or has expired." });
+  }
+
+  const result = await saveReminderAction({
+    userId: claims.userId,
+    patient,
+    medicationId: claims.medicationId,
+    localDate: claims.localDate,
+    reminderTime: claims.reminderTime,
+    timeZone: claims.timezone,
+    action,
+    snoozeMinutes: 5
+  });
+  if (result.error) return res.status(result.status).json({ error: result.error });
+  let patientData;
+  if (action === "taken") {
+    const takenResult = await updatePatientMedicationTaken(patient, claims);
+    if (takenResult.error) return res.status(takenResult.status).json({ error: takenResult.error });
+    patientData = takenResult.data;
+  }
+  return res.json({ action, ...result, ...(patientData ? { patientData } : {}) });
+});
+
+let reminderSweepRunning = false;
+let lastReminderSweepSummaryAt = 0;
+
+async function runMedicationReminderSweep() {
+  if (!pushConfigured || !supabaseAdmin || reminderSweepRunning) return;
+  reminderSweepRunning = true;
+
+  const stats = {
+    patientsScanned: 0,
+    medicationsWithReminders: 0,
+    subscriptionsFound: 0,
+    dueOccurrences: 0,
+    duplicateOccurrences: 0,
+    snoozedDue: 0,
+    sent: 0,
+    failed: 0
+  };
+  let stage = "query linked patients";
+  try {
+    const now = new Date();
+    let start = 0;
+    const pageSize = 500;
+    while (true) {
+      stage = "query linked patients";
+      const { data: patients, error: patientsError } = await supabaseAdmin
+        .from("patients")
+        .select("id, patient_user_id, data")
+        .not("patient_user_id", "is", null)
+        .range(start, start + pageSize - 1);
+      if (patientsError) throw patientsError;
+      if (!Array.isArray(patients) || patients.length === 0) break;
+      stats.patientsScanned += patients.length;
+
+      const subscriptionsByUser = new Map();
+      for (const patient of patients) {
+        const medications = patient.data?.medications;
+        if (!patient.patient_user_id || !Array.isArray(medications)) continue;
+
+        for (const medication of medications) {
+          if (typeof medication?.id !== "string" || !Array.isArray(medication.reminderTimes)) continue;
+          const times = [...new Set(medication.reminderTimes.filter(isReminderTime))];
+          if (!times.length) continue;
+          stats.medicationsWithReminders += 1;
+
+          if (!subscriptionsByUser.has(patient.patient_user_id)) {
+            stage = "query patient subscriptions";
+            const { data: subscriptions, error: subscriptionError } = await supabaseAdmin
+              .from("medication_push_subscriptions")
+              .select("id, user_id, endpoint, subscription, timezone")
+              .eq("user_id", patient.patient_user_id);
+            if (subscriptionError) throw subscriptionError;
+            subscriptionsByUser.set(patient.patient_user_id, subscriptions || []);
+            stats.subscriptionsFound += (subscriptions || []).length;
+          }
+          const subscriptions = subscriptionsByUser.get(patient.patient_user_id);
+          if (!subscriptions.length) continue;
+
+          for (const pushSubscription of subscriptions) {
+            let dueOccurrences;
+            try {
+              dueOccurrences = getDueReminderOccurrences(now, pushSubscription.timezone, times);
+            } catch (error) {
+              console.error("[push] Skipping reminder due to invalid device timezone", {
+                subscriptionId: pushSubscription.id,
+                errorName: error?.name || "Error"
+              });
+              continue;
+            }
+
+            for (const { date: localDate, time } of dueOccurrences) {
+              stats.dueOccurrences += 1;
+              const delivery = makeReminderDelivery(
+                pushSubscription.id,
+                patient.id,
+                medication.id,
+                localDate,
+                time,
+                pushSubscription.timezone
+              );
+              stage = "claim due reminder";
+              const { error: insertError } = await supabaseAdmin
+                .from("medication_reminder_deliveries")
+                .insert({ ...delivery, delivery_status: "pending" });
+              let expectedStatus = "pending";
+              if (insertError?.code === "23505") {
+                const { data: existing, error: existingError } = await supabaseAdmin
+                  .from("medication_reminder_deliveries")
+                  .select("delivery_status, lease_until")
+                  .match(delivery)
+                  .maybeSingle();
+                if (existingError) throw existingError;
+                if (!existing) {
+                  stats.duplicateOccurrences += 1;
+                  continue;
+                }
+                if (
+                  existing.delivery_status === "snoozed" ||
+                  existing.delivery_status === "sent" ||
+                  existing.delivery_status === "taken"
+                ) {
+                  stats.duplicateOccurrences += 1;
+                  continue;
+                }
+                if (existing.delivery_status === "sending") {
+                  if (existing.lease_until && new Date(existing.lease_until) > now) {
+                    stats.duplicateOccurrences += 1;
+                    continue;
+                  }
+                  expectedStatus = "sending";
+                } else if (existing.delivery_status !== "pending") {
+                  stats.duplicateOccurrences += 1;
+                  continue;
+                }
+              } else if (insertError) {
+                throw insertError;
+              }
+
+              stage = "send scheduled push";
+              await sendReminderDelivery({
+                patient,
+                medication,
+                pushSubscription,
+                delivery,
+                now,
+                expectedStatus,
+                stats
+              });
+            }
+          }
+        }
+      }
+
+      if (patients.length < pageSize) break;
+      start += pageSize;
+    }
+    stage = "process due snoozes";
+    await processDueSnoozedReminders(now, stats);
+  } catch (error) {
+    console.error("[push] Reminder scheduler failed", {
+      stage,
+      errorName: error?.name || "Error",
+      error: error?.message || String(error)
+    });
+  } finally {
+    if (stats.dueOccurrences || Date.now() - lastReminderSweepSummaryAt >= 60_000) {
+      console.info("[push] Reminder sweep summary", stats);
+      lastReminderSweepSummaryAt = Date.now();
+    }
+    reminderSweepRunning = false;
+  }
+}
 
 async function generateGeminiJson(prompt, responseSchema) {
   if (!apiKey) {
@@ -323,7 +1257,7 @@ app.post("/api/medicine/categorize", async (req, res) => {
     return res.status(400).json({ error: "Enter a medicine name." });
   }
 
-  const prompt = `Categorize this medicine for an elderly-care medication planner. Medicine name: "${medicineName}". Return one JSON object with name (the brand name supplied by the user), genericSalt (generic active ingredient with strength if known), category (short therapeutic category), timeSlot (one of "08:00 AM • Morning", "01:30 PM • Afternoon", "09:00 PM • Night"), englishNote (clear short dosing note), teluguNote (short Telugu dosing instruction). Do not invent an exact strength if the name does not specify one.`;
+  const prompt = `Classify this medicine name for an elderly-care medication organizer. Medicine name: "${medicineName}". Return only name, genericSalt, and category. Do not provide or infer a dose, frequency, meal instruction, medication schedule, or reminder time from the medicine name. Do not invent a strength if the name does not specify one.`;
 
   try {
     const result = await generateGeminiJson(prompt, {
@@ -331,13 +1265,17 @@ app.post("/api/medicine/categorize", async (req, res) => {
       properties: {
         name: { type: "STRING" },
         genericSalt: { type: "STRING" },
-        category: { type: "STRING" },
-        timeSlot: { type: "STRING" },
-        englishNote: { type: "STRING" },
-        teluguNote: { type: "STRING" }
+        category: { type: "STRING" }
       },
-      required: ["name", "genericSalt", "category", "timeSlot", "englishNote", "teluguNote"]
+      required: ["name", "genericSalt", "category"]
     });
+    if (
+      typeof result.name !== "string" ||
+      typeof result.genericSalt !== "string" ||
+      typeof result.category !== "string"
+    ) {
+      return res.status(502).json({ error: "The AI provider returned an invalid medicine classification." });
+    }
     return res.json(result);
   } catch (error) {
     return res.status(error.statusCode || 502).json({
@@ -354,7 +1292,7 @@ app.post("/api/prescription/analyze", async (req, res) => {
     return res.status(400).json({ error: "Enter medicine names or a prescription." });
   }
 
-  const prompt = `Analyze this prescription text for an elderly-care medication planner: "${text}". Return exactly one item per distinct medicine, never a separate item for each time slot. Remove repeated entries. Preserve the medicine names and original direction notation. Extract dose count, frequency, duration, meal instructions, and timing only when clearly stated. For a clearly written conventional three-part morning-afternoon-night schedule such as 1-0-0, 0-1-0, 0-0-1, 1-0-1, or 1-1-1, read each number as the dose count for that period and include both the original notation and its plain-language meaning in englishNote; use "Multiple times • See instructions" when more than one period has a dose. Never invent a tablet, capsule, or pill unit unless that unit is explicitly written in the prescription. For example, if 1-0-1 is clear but no unit is written, say "1 dose in the morning and 1 dose at night (source notation: 1-0-1; dose unit not specified)" rather than "1 tablet". Do not infer missing dose, frequency, duration, meal timing, or schedule from common practice. For unclear directions or ambiguous abbreviations, preserve the text and say it needs confirmation; set timeSlot to "Not specified". Otherwise timeSlot must be "08:00 AM • Morning", "01:30 PM • Afternoon", "09:00 PM • Night", "Multiple times • See instructions", or "Not specified". Translate explicit directions faithfully to Telugu without adding advice. Categorize each identified medicine, but do not make diagnosis or treatment claims. Return JSON with an items array containing name, genericSalt, category, timeSlot, englishNote, and teluguNote.`;
+  const prompt = `Analyze this prescription text for an elderly-care medication planner: "${text}". Return exactly one item per distinct medicine, never a separate item for each time slot. Remove repeated entries. Preserve the medicine names and original direction notation. Extract dose count, frequency, duration, meal instructions, and timing only when clearly stated. For a clearly written conventional three-part morning-afternoon-night schedule such as 1-0-0, 0-1-0, 0-0-1, 1-0-1, or 1-1-1, read each number as the dose count for that period and include both the original notation and its plain-language meaning in englishNote; use "Multiple times • See instructions" when more than one period has a dose. Never invent a tablet, capsule, or pill unit unless that unit is explicitly written in the prescription. For example, if 1-0-1 is clear but no unit is written, say "1 dose in the morning and 1 dose at night (source notation: 1-0-1; dose unit not specified)" rather than "1 tablet". Do not infer missing dose, frequency, duration, meal timing, or schedule from common practice. For unclear directions or ambiguous abbreviations, preserve the text and say it needs confirmation; set timeSlot to "Not specified". Otherwise timeSlot must be "08:00 AM • Morning", "01:30 PM • Afternoon", "09:00 PM • Night", "Multiple times • See instructions", or "Not specified". Set reminderTimeSuggestion to an HH:mm clock time only when an exact clock time is explicitly written for that medicine in the provided text; otherwise return an empty string. Never invent or recommend a medication time. Any returned time is only a guide-review suggestion and must be checked against the original prescription. Translate explicit directions faithfully to Telugu without adding advice. Categorize each identified medicine, but do not make diagnosis or treatment claims. Return JSON with an items array containing name, genericSalt, category, timeSlot, englishNote, teluguNote, and reminderTimeSuggestion.`;
 
   try {
     const result = await generateGeminiJson(prompt, {
@@ -370,9 +1308,10 @@ app.post("/api/prescription/analyze", async (req, res) => {
               category: { type: "STRING" },
               timeSlot: { type: "STRING" },
               englishNote: { type: "STRING" },
-              teluguNote: { type: "STRING" }
+              teluguNote: { type: "STRING" },
+              reminderTimeSuggestion: { type: "STRING" }
             },
-            required: ["name", "genericSalt", "category", "timeSlot", "englishNote", "teluguNote"]
+            required: ["name", "genericSalt", "category", "timeSlot", "englishNote", "teluguNote", "reminderTimeSuggestion"]
           }
         }
       },
@@ -381,9 +1320,16 @@ app.post("/api/prescription/analyze", async (req, res) => {
     if (!Array.isArray(result.items)) {
       return res.status(502).json({ error: "The AI provider returned an invalid prescription result." });
     }
-    return res.json({
-      items: mergeAnalyzedPrescriptionItems(text, result.items)
-    });
+    const sourceTimes = getExplicitClockTimes(text);
+    const items = mergeAnalyzedPrescriptionItems(text, result.items).map((item) => ({
+      ...item,
+      reminderTimeSuggestion: sourceTimes.length === 1 &&
+        item.reminderTimeSuggestion === sourceTimes[0] &&
+        isReminderTime(item.reminderTimeSuggestion)
+        ? item.reminderTimeSuggestion
+        : ""
+    }));
+    return res.json({ items });
   } catch (error) {
     return res.status(error.statusCode || 502).json({
       error: error.statusCode === 503
@@ -756,7 +1702,7 @@ app.post("/api/medicine/read-label", async (req, res) => {
     return res.status(413).json({ error: "The photo is too large. Please use an image under 7 MB." });
   }
 
-  const prompt = "Read all text in the supplied medicine label or doctor's prescription views. Some views are enlarged overlapping crops of the same original page; combine them and never duplicate a medicine or create a separate item for each time slot. The prescription may be handwritten. Carefully inspect handwriting and printed text, including every distinct medicine line; do not stop after the first. Return the best candidate reading for each medicine name even when uncertain, with confidence reflecting legibility. Do not invent a medicine name: if no plausible candidate is visible, return an empty medicines array. Keep brand name as written. Include strength only if legible. Include active ingredient only if explicitly printed/readable; do not infer it from a brand. Preserve directions exactly in directions. For englishNote, interpret dose count, frequency, duration, meal instructions, and timing only when clearly legible. For a clearly written conventional three-part morning-afternoon-night schedule such as 1-0-0, 0-1-0, 0-0-1, 1-0-1, or 1-1-1, read each number as the dose count for that period, include the original notation and plain-language meaning, and use Multiple times • See instructions for multiple periods. Never invent a tablet, capsule, or pill unit unless explicitly written in the prescription. For example, when 1-0-1 is clear but no unit is written, say 1 dose in the morning and 1 dose at night (source notation: 1-0-1; dose unit not specified), not 1 tablet. Do not fill missing instructions from common practice. If unclear, say confirmation is needed and set timeSlot to Not specified. Otherwise use 08:00 AM • Morning, 01:30 PM • Afternoon, or 09:00 PM • Night only for a clear single slot, or Not specified. Translate only explicit instructions to Telugu without adding advice. Set directionConfidence from 0 to 100 based on legibility and interpretation certainty. Return recognizedText with visible text and exactly one medicine entry per distinct medicine, containing name, activeIngredient, strength, directions, confidence, englishNote, teluguNote, timeSlot, and directionConfidence.";
+  const prompt = "Read all text in the supplied medicine label or doctor's prescription views. Some views are enlarged overlapping crops of the same original page; combine them and never duplicate a medicine or create a separate item for each time slot. The prescription may be handwritten. Carefully inspect handwriting and printed text, including every distinct medicine line; do not stop after the first. Return the best candidate reading for each medicine name even when uncertain, with confidence reflecting legibility. Do not invent a medicine name: if no plausible candidate is visible, return an empty medicines array. Keep brand name as written. Include strength only if legible. Include active ingredient only if explicitly printed/readable; do not infer it from a brand. Preserve directions exactly in directions. For englishNote, interpret dose count, frequency, duration, meal instructions, and timing only when clearly legible. For a clearly written conventional three-part morning-afternoon-night schedule such as 1-0-0, 0-1-0, 0-0-1, 1-0-1, or 1-1-1, read each number as the dose count for that period, include the original notation and plain-language meaning, and use Multiple times • See instructions for multiple periods. Never invent a tablet, capsule, or pill unit unless explicitly written in the prescription. For example, when 1-0-1 is clear but no unit is written, say 1 dose in the morning and 1 dose at night (source notation: 1-0-1; dose unit not specified), not 1 tablet. Do not fill missing instructions from common practice. If unclear, say confirmation is needed and set timeSlot to Not specified. Otherwise use 08:00 AM • Morning, 01:30 PM • Afternoon, or 09:00 PM • Night only for a clear single slot, or Not specified. Set reminderTimeSuggestion to HH:mm only when that exact clock time is legible in this medicine's own original directions; otherwise use an empty string. Never invent or recommend a medication time. Every suggested time will require guide confirmation against the original. Translate only explicit instructions to Telugu without adding advice. Set directionConfidence from 0 to 100 based on legibility and interpretation certainty. Return recognizedText with visible text and exactly one medicine entry per distinct medicine, containing name, activeIngredient, strength, directions, confidence, englishNote, teluguNote, timeSlot, reminderTimeSuggestion, and directionConfidence.";
 
   try {
     const providerResponse = await fetch(
@@ -793,11 +1739,12 @@ app.post("/api/medicine/read-label", async (req, res) => {
                       englishNote: { type: "STRING" },
                       teluguNote: { type: "STRING" },
                       timeSlot: { type: "STRING" },
+                      reminderTimeSuggestion: { type: "STRING" },
                       directionConfidence: { type: "NUMBER" }
                     },
                     required: [
                       "name", "activeIngredient", "strength", "directions", "confidence",
-                      "englishNote", "teluguNote", "timeSlot", "directionConfidence"
+                      "englishNote", "teluguNote", "timeSlot", "reminderTimeSuggestion", "directionConfidence"
                     ]
                   }
                 }
@@ -842,6 +1789,7 @@ app.post("/api/medicine/read-label", async (req, res) => {
         typeof medicine.englishNote === "string" &&
         typeof medicine.teluguNote === "string" &&
         typeof medicine.timeSlot === "string" &&
+        typeof medicine.reminderTimeSuggestion === "string" &&
         typeof medicine.directionConfidence === "number" &&
         medicine.directionConfidence >= 0 &&
         medicine.directionConfidence <= 100
@@ -855,6 +1803,7 @@ app.post("/api/medicine/read-label", async (req, res) => {
         confidence: medicine.confidence,
         englishNote: medicine.englishNote.trim().slice(0, 500),
         teluguNote: medicine.teluguNote.trim().slice(0, 500),
+        reminderTimeSuggestion: medicine.reminderTimeSuggestion.trim().slice(0, 5),
         timeSlot: [
           "08:00 AM • Morning",
           "01:30 PM • Afternoon",
@@ -877,7 +1826,20 @@ app.post("/api/medicine/read-label", async (req, res) => {
         else mergeScannedMedicineInstructions(duplicate, medicine);
         return uniqueMedicines;
       }, [])
-      .slice(0, 12);
+      .slice(0, 12)
+      .map((medicine) => {
+        const suggestedTime = medicine.reminderTimeSuggestion;
+        const directionTimes = getExplicitClockTimes(medicine.directions);
+        const recognizedTimes = getExplicitClockTimes(recognizedText);
+        return {
+          ...medicine,
+          reminderTimeSuggestion: isReminderTime(suggestedTime) &&
+            directionTimes.includes(suggestedTime) &&
+            recognizedTimes.includes(suggestedTime)
+            ? suggestedTime
+            : ""
+        };
+      });
 
     return res.json({
       recognizedText,
@@ -984,4 +1946,16 @@ app.use((req, res) => {
 
 app.listen(port, () => {
   console.log(`CareLoop API listening on http://localhost:${port}`);
+  if (pushConfigured && supabaseAdmin) {
+    console.info("[push] Reminder scheduler started", {
+      intervalMs: 15_000,
+      reminderTimeZone: "each saved device subscription"
+    });
+    void runMedicationReminderSweep();
+    setInterval(() => {
+      void runMedicationReminderSweep();
+    }, 15_000).unref();
+  } else {
+    console.warn(getPushConfigurationError());
+  }
 });

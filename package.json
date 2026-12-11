@@ -8,6 +8,7 @@
     "dev:client": "vite",
     "dev:server": "node --watch server/index.js",
     "build": "vite build",
+    "test": "node --test",
     "start": "node server/index.js"
   },
   "dependencies": {
@@ -17,7 +18,8 @@
     "jsqr": "^1.4.0",
     "qrcode.react": "^4.2.0",
     "react": "^19.1.0",
-    "react-dom": "^19.1.0"
+    "react-dom": "^19.1.0",
+    "web-push": "^4.0.0"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.7.0",

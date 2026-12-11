@@ -4,6 +4,10 @@ import legacyHtml from "../main.html?raw";
 import ErQrScannerModal from "./components/ErQrScannerModal";
 import { QRCodeSVG } from "qrcode.react";
 import { isSupabaseConfigured, supabase } from "./supabase";
+import {
+  getDueReminderOccurrences,
+  isReminderTime
+} from "../shared/medication-reminders.js";
 
 function getErrorMessage(error) {
   return error instanceof Error ? error.message : "Something went wrong. Please try again.";
@@ -11,6 +15,30 @@ function getErrorMessage(error) {
 
 function usernameAuthEmail(username) {
   return `${username.trim().toLowerCase()}@login.careloop.invalid`;
+}
+
+function vapidKeyToBytes(value) {
+  const padding = "=".repeat((4 - value.length % 4) % 4);
+  const base64 = (value + padding).replace(/-/g, "+").replace(/_/g, "/");
+  return Uint8Array.from(window.atob(base64), (character) => character.charCodeAt(0));
+}
+
+function byteArraysEqual(left, right) {
+  if (!left || left.length !== right.length) return false;
+  return left.every((value, index) => value === right[index]);
+}
+
+function loadAlarmSettings() {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem("careloop-alarm-settings") || "{}");
+    return {
+      soundEnabled: saved.soundEnabled !== false,
+      vibrationEnabled: saved.vibrationEnabled !== false,
+      volume: Number.isFinite(saved.volume) ? Math.min(1, Math.max(0, saved.volume)) : 0.7
+    };
+  } catch {
+    return { soundEnabled: true, vibrationEnabled: true, volume: 0.7 };
+  }
 }
 
 function buildErQrPayload(patient) {
@@ -32,6 +60,49 @@ function buildErQrPayload(patient) {
     `Meds: ${safeField(medications || "None recorded")}`,
     `Guide: ${safeField(guideName)} ${safeField(guidePhone)}`
   ].join(" | ");
+}
+
+function MedicationAlarmDialog({ alarms, onAction, busy, error }) {
+  if (!alarms.length) return null;
+
+  return (
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-darkgreen/75 p-3 sm:p-6" role="presentation">
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="medication-alarm-title"
+        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl border-4 border-emergency bg-pure p-5 shadow-2xl sm:p-7"
+      >
+        <p className="text-sm font-extrabold uppercase tracking-wide text-emergency">Medication alarm</p>
+        <h2 id="medication-alarm-title" className="mt-1 text-2xl font-extrabold text-darkgreen">A dose is due</h2>
+        <p className="mt-2 text-sm text-darkgreen/75">Acknowledge each reminder to stop the repeating alarm.</p>
+        <div className="mt-5 space-y-3">
+          {alarms.map((alarm) => (
+            <article key={alarm.key} className="rounded-2xl border border-secondary/70 bg-cream p-4">
+              <h3 className="text-lg font-extrabold text-darkgreen">{alarm.medicationName}</h3>
+              <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm text-darkgreen">
+                <dt className="font-bold">Dosage</dt><dd>{alarm.dosage || "As prescribed"}</dd>
+                <dt className="font-bold">Scheduled</dt><dd>{alarm.reminderTime}</dd>
+                {alarm.instructions && <><dt className="font-bold">Instructions</dt><dd>{alarm.instructions}</dd></>}
+              </dl>
+              {alarm.isTest ? (
+                <button type="button" onClick={() => onAction(alarm, "dismiss-test")} className="mt-4 w-full rounded-xl border-2 border-primary px-4 py-3 font-extrabold text-darkgreen">Stop test alarm</button>
+              ) : (
+                <div className="mt-4 grid grid-cols-2 gap-2">
+                  <button type="button" disabled={busy === alarm.key} onClick={() => onAction(alarm, "taken")} className="rounded-xl bg-primary px-3 py-3 font-extrabold text-pure disabled:opacity-60">
+                    {busy === alarm.key ? "Saving..." : "Taken"}
+                  </button>
+                  <button type="button" disabled={busy === alarm.key} onClick={() => onAction(alarm, "snooze", 5)} className="rounded-xl border-2 border-primary px-3 py-3 font-extrabold text-darkgreen disabled:opacity-60">Snooze 5 min</button>
+                  <button type="button" disabled={busy === alarm.key} onClick={() => onAction(alarm, "snooze", 10)} className="col-span-2 rounded-xl border border-secondary px-3 py-2.5 text-sm font-bold text-darkgreen disabled:opacity-60">Snooze 10 min</button>
+                </div>
+              )}
+            </article>
+          ))}
+        </div>
+        {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 px-3 py-2.5 text-sm font-bold text-emergency">{error}</p>}
+      </section>
+    </div>
+  );
 }
 
 function LoginPage({ authError, hasAuthSession, onSignIn, onSignUp, onSignOut }) {
@@ -309,8 +380,225 @@ export default function App() {
   const [erQrPayload, setErQrPayload] = useState("");
   const [qrCodeMounts, setQrCodeMounts] = useState({ preview: null, fullscreen: null });
   const [patientCount, setPatientCount] = useState(0);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushMessage, setPushMessage] = useState("");
+  const [pushError, setPushError] = useState("");
+  const [activeAlarms, setActiveAlarms] = useState([]);
+  const [alarmSettings, setAlarmSettings] = useState(loadAlarmSettings);
+  const [alarmSettingsOpen, setAlarmSettingsOpen] = useState(false);
+  const [alarmBusy, setAlarmBusy] = useState("");
+  const [alarmError, setAlarmError] = useState("");
+  const [alarmTestActive, setAlarmTestActive] = useState(false);
+  const [audioReady, setAudioReady] = useState(false);
+  const [installPrompt, setInstallPrompt] = useState(null);
+  const [installMessage, setInstallMessage] = useState("");
+  const firedOccurrencesRef = useRef(new Set());
+  const localSnoozesRef = useRef([]);
+  const audioContextRef = useRef(null);
+  const testAlarmTimeoutRef = useRef(null);
 
   authSessionRef.current = authSession;
+
+  useEffect(() => {
+    if (!window.isSecureContext || !("serviceWorker" in navigator)) return undefined;
+    navigator.serviceWorker.register("/service-worker.js").catch((error) => {
+      console.error("[CareLoop] Service worker registration failed:", error?.name || "Error");
+    });
+    return undefined;
+  }, []);
+
+  useEffect(() => {
+    function handleInstallPrompt(event) {
+      event.preventDefault();
+      setInstallPrompt(event);
+    }
+    function handleInstalled() {
+      setInstallPrompt(null);
+      setInstallMessage("CareLoop has been installed on this device.");
+    }
+    window.addEventListener("beforeinstallprompt", handleInstallPrompt);
+    window.addEventListener("appinstalled", handleInstalled);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", handleInstallPrompt);
+      window.removeEventListener("appinstalled", handleInstalled);
+    };
+  }, []);
+
+  useEffect(() => {
+    function handleServiceWorkerMessage(event) {
+      if (event.data?.type !== "CARELOOP_MEDICATION_PUSH" || !event.data.payload) return;
+      const payload = event.data.payload;
+      if (session?.role !== "patient" || session.patientId !== payload.patientId) {
+        navigator.serviceWorker?.ready.then((registration) => registration.showNotification(payload.title || "Medication reminder", {
+          body: payload.body || "A scheduled medicine reminder is due.",
+          icon: "/careloop-icon-192.png",
+          tag: payload.tag,
+          actions: payload.actions,
+          data: { url: payload.url || "/", actionToken: payload.actionToken || "" }
+        })).catch((error) => console.error("[CareLoop] Could not display push notification:", error?.name || "Error"));
+        return;
+      }
+      const baseKey = `${payload.medicationId}|${payload.localDate}|${payload.scheduledTime}|${payload.timezone}`;
+      const snoozedAt = Date.parse(payload.snoozedUntil);
+      const key = payload.snoozed
+        ? `${baseKey}|snooze|${Number.isFinite(snoozedAt) ? snoozedAt : payload.snoozedUntil || ""}`
+        : baseKey;
+      firedOccurrencesRef.current.add(key);
+      setActiveAlarms((current) => current.some((alarm) => alarm.key === key)
+        ? current
+        : [...current, {
+            key,
+            medicationId: payload.medicationId,
+            medicationName: payload.medicationName || "Medication",
+            dosage: payload.dosage || "",
+            instructions: payload.instructions || "",
+            reminderTime: payload.scheduledTime || "",
+            localDate: payload.localDate,
+            timezone: payload.timezone,
+            actionToken: payload.actionToken || null
+          }]);
+    }
+    navigator.serviceWorker?.addEventListener("message", handleServiceWorkerMessage);
+    return () => navigator.serviceWorker?.removeEventListener("message", handleServiceWorkerMessage);
+  }, [session]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem("careloop-alarm-settings", JSON.stringify(alarmSettings));
+    } catch (error) {
+      console.warn("[CareLoop] Could not save alarm preferences:", error?.name || "Error");
+    }
+  }, [alarmSettings]);
+
+  useEffect(() => {
+    if (session?.role !== "patient" || !session.patientId) {
+      setActiveAlarms([]);
+      localSnoozesRef.current = [];
+      return undefined;
+    }
+
+    setActiveAlarms([]);
+    localSnoozesRef.current = [];
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+    const storageKey = `careloop-reminder-fires-${session.userId}`;
+    try {
+      const saved = JSON.parse(window.sessionStorage.getItem(storageKey) || "[]");
+      firedOccurrencesRef.current = new Set(Array.isArray(saved) ? saved : []);
+    } catch {
+      firedOccurrencesRef.current = new Set();
+    }
+
+    function checkReminders() {
+      const patient = window.CareLoop?.getPatients()?.[session.patientId];
+      if (!patient || !Array.isArray(patient.medications)) return;
+      const now = new Date();
+      const newlyDue = [];
+
+      for (const medication of patient.medications) {
+        const times = Array.isArray(medication.reminderTimes)
+          ? [...new Set(medication.reminderTimes.filter(isReminderTime))]
+          : [];
+        for (const occurrence of getDueReminderOccurrences(now, timeZone, times)) {
+          const key = `${medication.id}|${occurrence.date}|${occurrence.time}|${timeZone}`;
+          if (medication.takenReminderKeys?.includes(key)) {
+            firedOccurrencesRef.current.add(key);
+            continue;
+          }
+          if (firedOccurrencesRef.current.has(key)) continue;
+          firedOccurrencesRef.current.add(key);
+          newlyDue.push({
+            key,
+            medicationId: medication.id,
+            medicationName: medication.name || "Medication",
+            dosage: medication.dosage || medication.dose || medication.strength || "",
+            instructions: medication.englishNote || medication.prescriptionDirections || "",
+            reminderTime: occurrence.time,
+            localDate: occurrence.date,
+            timezone: timeZone
+          });
+        }
+      }
+
+      if (newlyDue.length) {
+        const recentKeys = [...firedOccurrencesRef.current].slice(-150);
+        firedOccurrencesRef.current = new Set(recentKeys);
+        try {
+          window.sessionStorage.setItem(storageKey, JSON.stringify(recentKeys));
+        } catch (error) {
+          console.warn("[CareLoop] Could not persist reminder de-duplication state:", error?.name || "Error");
+        }
+        setActiveAlarms((current) => {
+          const existingKeys = new Set(current.map((alarm) => alarm.key));
+          return [...current, ...newlyDue.filter((alarm) => !existingKeys.has(alarm.key))];
+        });
+      }
+
+      const readySnoozes = [];
+      localSnoozesRef.current = localSnoozesRef.current.filter((item) => {
+        if (item.dueAt <= now.getTime()) {
+          readySnoozes.push(item.alarm);
+          return false;
+        }
+        return true;
+      });
+      if (readySnoozes.length) {
+        setActiveAlarms((current) => {
+          const existingKeys = new Set(current.map((alarm) => alarm.key));
+          return [...current, ...readySnoozes.filter((alarm) => !existingKeys.has(alarm.key))];
+        });
+      }
+    }
+
+    checkReminders();
+    const timer = window.setInterval(checkReminders, 5_000);
+    return () => window.clearInterval(timer);
+  }, [session]);
+
+  useEffect(() => {
+    if (!activeAlarms.length && !alarmTestActive) {
+      if ("vibrate" in navigator) navigator.vibrate(0);
+      return undefined;
+    }
+
+    let soundTimer;
+    let vibrationTimer;
+    const context = audioContextRef.current;
+    function playAlarmTone() {
+      if (!context || context.state !== "running" || !alarmSettings.soundEnabled) return;
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      oscillator.type = "sine";
+      oscillator.frequency.setValueAtTime(880, context.currentTime);
+      oscillator.frequency.setValueAtTime(660, context.currentTime + 0.18);
+      gain.gain.setValueAtTime(Math.max(0.001, alarmSettings.volume * 0.18), context.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, context.currentTime + 0.55);
+      oscillator.connect(gain);
+      gain.connect(context.destination);
+      oscillator.start();
+      oscillator.stop(context.currentTime + 0.56);
+    }
+
+    if (alarmSettings.soundEnabled && context?.state === "running") {
+      playAlarmTone();
+      soundTimer = window.setInterval(playAlarmTone, 1_200);
+    }
+    if (alarmSettings.vibrationEnabled && "vibrate" in navigator) {
+      navigator.vibrate([300, 180, 300]);
+      vibrationTimer = window.setInterval(() => navigator.vibrate([300, 180, 300]), 1_600);
+    }
+
+    return () => {
+      window.clearInterval(soundTimer);
+      window.clearInterval(vibrationTimer);
+      if ("vibrate" in navigator) navigator.vibrate(0);
+    };
+  }, [activeAlarms.length, alarmTestActive, alarmSettings, audioReady]);
+
+  useEffect(() => () => {
+    window.clearTimeout(testAlarmTimeoutRef.current);
+    if ("vibrate" in navigator) navigator.vibrate(0);
+    audioContextRef.current?.close();
+  }, []);
 
   useLayoutEffect(() => {
     const source = new DOMParser().parseFromString(legacyHtml, "text/html");
@@ -512,7 +800,10 @@ export default function App() {
     if (selectedPatientId) {
       window.CareLoop?.selectPatient(selectedPatientId);
       if (session.role === "patient") {
-        window.openElderFocusLayout?.(0);
+        const patient = patients[selectedPatientId];
+        const medicationId = new URLSearchParams(window.location.search).get("medicationId");
+        const medicationIndex = patient?.medications?.findIndex((item) => item.id === medicationId) ?? -1;
+        window.openElderFocusLayout?.(medicationIndex >= 0 ? medicationIndex : 0);
       }
     }
   }, [session]);
@@ -560,6 +851,216 @@ export default function App() {
     setSession(null);
   }
 
+  function unlockAlarmAudio() {
+    const AudioContextType = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextType) return;
+    if (!audioContextRef.current) audioContextRef.current = new AudioContextType();
+    audioContextRef.current.resume().then(() => setAudioReady(true)).catch((error) => {
+      console.warn("[CareLoop] Could not start alarm audio:", error?.name || "Error");
+    });
+  }
+
+  function startAlarmTest() {
+    unlockAlarmAudio();
+    window.clearTimeout(testAlarmTimeoutRef.current);
+    setAlarmError("");
+    setAlarmTestActive(true);
+    setActiveAlarms((current) => [
+      ...current.filter((alarm) => !alarm.isTest),
+      {
+        key: "careloop-alarm-test",
+        isTest: true,
+        medicationName: "Alarm sound test",
+        dosage: "Preferences preview",
+        reminderTime: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        instructions: "This is a test. No medication record will be changed."
+      }
+    ]);
+    testAlarmTimeoutRef.current = window.setTimeout(() => {
+      setAlarmTestActive(false);
+      setActiveAlarms((current) => current.filter((alarm) => !alarm.isTest));
+    }, 15_000);
+  }
+
+  async function handleAlarmAction(alarm, action, snoozeMinutes = 5) {
+    if (action === "dismiss-test") {
+      window.clearTimeout(testAlarmTimeoutRef.current);
+      setAlarmTestActive(false);
+      setActiveAlarms((current) => current.filter((item) => item.key !== alarm.key));
+      return;
+    }
+
+    setAlarmBusy(alarm.key);
+    setAlarmError("");
+    try {
+      const signedPushAction = Boolean(alarm.actionToken);
+      const response = await fetch(signedPushAction ? "/api/push/action" : "/api/reminders/action", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(signedPushAction ? {} : { Authorization: `Bearer ${authSession.access_token}` })
+        },
+        body: JSON.stringify(signedPushAction
+          ? { token: alarm.actionToken, action }
+          : {
+              medicationId: alarm.medicationId,
+              localDate: alarm.localDate,
+              reminderTime: alarm.reminderTime,
+              timezone: alarm.timezone,
+              action,
+              snoozeMinutes
+            })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Could not update this medication reminder.");
+      if (result.patientData) window.CareLoop?.updatePatientData(session.patientId, result.patientData);
+      if (action === "snooze") {
+        const dueAt = Date.now() + snoozeMinutes * 60_000;
+        const snoozedUntil = result.snoozedUntil || new Date(dueAt).toISOString();
+        const snoozedAt = Date.parse(snoozedUntil);
+        localSnoozesRef.current.push({
+          dueAt,
+          alarm: {
+            ...alarm,
+            key: `${alarm.medicationId}|${alarm.localDate}|${alarm.reminderTime}|${alarm.timezone}|snooze|${Number.isFinite(snoozedAt) ? snoozedAt : snoozedUntil}`,
+            actionToken: null
+          }
+        });
+      }
+      setActiveAlarms((current) => current.filter((item) => item.key !== alarm.key));
+    } catch (error) {
+      setAlarmError(getErrorMessage(error));
+    } finally {
+      setAlarmBusy("");
+    }
+  }
+
+  async function installCareLoop() {
+    if (!installPrompt) {
+      setInstallMessage(/iPhone|iPad|iPod/i.test(navigator.userAgent)
+        ? "In Safari, tap Share, then Add to Home Screen."
+        : "Open your browser menu and choose Install app or Add to Home Screen.");
+      return;
+    }
+    try {
+      await installPrompt.prompt();
+      const result = await installPrompt.userChoice;
+      setInstallMessage(result.outcome === "accepted" ? "CareLoop is being installed." : "Installation was not completed.");
+      setInstallPrompt(null);
+    } catch (error) {
+      setInstallMessage(`Could not start installation: ${getErrorMessage(error)}`);
+    }
+  }
+
+  async function enablePatientReminders() {
+    unlockAlarmAudio();
+    setPushBusy(true);
+    setPushMessage("");
+    setPushError("");
+    try {
+      if (!authSession?.access_token) {
+        throw new Error("Sign in as the patient before enabling alarms.");
+      }
+      if (
+        !window.isSecureContext ||
+        !("Notification" in window) ||
+        !("serviceWorker" in navigator) ||
+        !("PushManager" in window)
+      ) {
+        throw new Error("Background alarms are not supported by this browser or connection.");
+      }
+
+      const keyResponse = await fetch("/api/push/vapid-public-key");
+      const keyResult = await keyResponse.json();
+      if (!keyResponse.ok || typeof keyResult.publicKey !== "string") {
+        throw new Error(keyResult.error || "Background alarms are not configured.");
+      }
+
+      const permission = await window.Notification.requestPermission();
+      if (permission !== "granted") {
+        throw new Error("Allow notifications in your browser settings to receive medication alarms.");
+      }
+
+      const registration = await navigator.serviceWorker.register("/service-worker.js");
+      await navigator.serviceWorker.ready;
+      const applicationServerKey = vapidKeyToBytes(keyResult.publicKey);
+      let subscription = await registration.pushManager.getSubscription();
+      let previousEndpoint = "";
+      if (subscription) {
+        const existingKey = subscription.options.applicationServerKey;
+        const existingKeyBytes = existingKey ? new Uint8Array(existingKey) : null;
+        if (!byteArraysEqual(existingKeyBytes, applicationServerKey)) {
+          previousEndpoint = subscription.endpoint;
+          if (!await subscription.unsubscribe()) {
+            throw new Error("Could not replace the old notification subscription. Please try again.");
+          }
+          subscription = null;
+        }
+      }
+      if (!subscription) {
+        subscription = await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey
+        });
+      }
+      const saveResponse = await fetch("/api/push/subscriptions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${authSession.access_token}`
+        },
+        body: JSON.stringify({
+          subscription: subscription.toJSON(),
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+          ...(previousEndpoint ? { previousEndpoint } : {})
+        })
+      });
+      const saveResult = await saveResponse.json();
+      if (!saveResponse.ok) {
+        throw new Error(saveResult.error || "Could not enable reminders on this device.");
+      }
+      setPushMessage("Medication alarms are enabled on this device.");
+    } catch (error) {
+      setPushError(getErrorMessage(error));
+    } finally {
+      setPushBusy(false);
+    }
+  }
+
+  async function sendPatientPushTest() {
+    setPushBusy(true);
+    setPushMessage("");
+    setPushError("");
+    try {
+      if (!authSession?.access_token) {
+        throw new Error("Sign in as the patient before testing notifications.");
+      }
+      const response = await fetch("/api/push/test", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${authSession.access_token}`
+        }
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        const statusCodes = Array.isArray(result.statusCodes) && result.statusCodes.length
+          ? ` Push service status: ${result.statusCodes.join(", ")}.`
+          : "";
+        throw new Error(`${result.error || "Could not send a test notification."}${statusCodes}`);
+      }
+      setPushMessage(
+        `Test push accepted for ${result.sent} device${result.sent === 1 ? "" : "s"}. Check this device's notification center.`
+      );
+      if (result.failed || result.removed) {
+        setPushMessage((message) => `${message} ${result.failed} failed; ${result.removed} expired device(s) removed.`);
+      }
+    } catch (error) {
+      setPushError(getErrorMessage(error));
+    } finally {
+      setPushBusy(false);
+    }
+  }
+
   async function handlePatientAdded(patient, invitePassword) {
     await window.CareLoop.addPatient(patient, invitePassword);
     setPatientCount(Object.keys(window.CareLoop.getPatients()).length);
@@ -595,10 +1096,55 @@ export default function App() {
                 + Add patient
               </button>
             )}
+            {session.role === "patient" && (
+              <>
+                <button type="button" onClick={enablePatientReminders} disabled={pushBusy} className="rounded-xl bg-primary hover:bg-hovergreen text-pure px-4 py-2.5 text-sm font-extrabold disabled:opacity-60">
+                  {pushBusy ? "Working..." : "Enable medication alarms"}
+                </button>
+                <button type="button" onClick={sendPatientPushTest} disabled={pushBusy} className="rounded-xl border border-primary px-3 py-2.5 text-xs font-extrabold text-darkgreen disabled:opacity-60">
+                  Send test notification
+                </button>
+                <button type="button" onClick={() => setAlarmSettingsOpen((open) => !open)} className="rounded-xl border border-primary px-3 py-2.5 text-xs font-extrabold text-darkgreen">
+                  Alarm settings
+                </button>
+                <button type="button" onClick={installCareLoop} className="rounded-xl border border-secondary px-3 py-2.5 text-xs font-extrabold text-darkgreen">
+                  {installPrompt ? "Install CareLoop" : "Install help"}
+                </button>
+              </>
+            )}
             <button type="button" onClick={logout} className="rounded-xl border-2 border-primary hover:bg-sage text-darkgreen px-4 py-2.5 text-sm font-bold">
               Sign out
             </button>
           </div>
+          {session.role === "patient" && (pushMessage || pushError) && (
+            <p className={`w-full text-xs font-bold ${pushError ? "text-emergency" : "text-primary"}`} role={pushError ? "alert" : "status"}>
+              {pushError || pushMessage}
+            </p>
+          )}
+          {session.role === "patient" && alarmSettingsOpen && (
+            <section className="w-full rounded-2xl border border-secondary/60 bg-cream p-4" aria-label="Medication alarm settings">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="flex items-center gap-2 text-sm font-bold text-darkgreen">
+                  <input type="checkbox" checked={alarmSettings.soundEnabled} onChange={(event) => setAlarmSettings((settings) => ({ ...settings, soundEnabled: event.target.checked }))} />
+                  Alarm sound enabled
+                </label>
+                <label className="flex items-center gap-2 text-sm font-bold text-darkgreen">
+                  <input type="checkbox" checked={alarmSettings.vibrationEnabled} onChange={(event) => setAlarmSettings((settings) => ({ ...settings, vibrationEnabled: event.target.checked }))} />
+                  Vibration enabled (if supported)
+                </label>
+                <label className="flex items-center gap-3 text-sm font-bold text-darkgreen sm:col-span-2">
+                  Volume
+                  <input type="range" min="0" max="1" step="0.05" value={alarmSettings.volume} onChange={(event) => setAlarmSettings((settings) => ({ ...settings, volume: Number(event.target.value) }))} aria-label="Alarm volume" className="w-full accent-primary" />
+                </label>
+              </div>
+              <div className="mt-3 flex flex-wrap items-center gap-3">
+                <button type="button" onClick={startAlarmTest} className="rounded-xl bg-primary px-4 py-2.5 text-sm font-extrabold text-pure">Test alarm</button>
+                <p className="text-xs text-darkgreen/75">Tap to unlock audio; the test stops automatically after 15 seconds.</p>
+              </div>
+              {installMessage && <p className="mt-3 text-xs font-bold text-primary" role="status">{installMessage}</p>}
+              <p className="mt-2 text-xs leading-relaxed text-darkgreen/70">For iPhone/iPad, use Safari Share → Add to Home Screen. On Android Chrome, use the browser menu → Install app. Installation and push require HTTPS.</p>
+            </section>
+          )}
         </div>
       )}
 
@@ -639,6 +1185,14 @@ export default function App() {
         <ErQrScannerModal
           onClose={() => setShowErQrScanner(false)}
           demoPayload={erQrPayload}
+        />
+      )}
+      {session?.role === "patient" && (
+        <MedicationAlarmDialog
+          alarms={activeAlarms}
+          onAction={handleAlarmAction}
+          busy={alarmBusy}
+          error={alarmError}
         />
       )}
     </div>

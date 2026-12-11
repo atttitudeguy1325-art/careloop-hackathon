@@ -638,6 +638,7 @@
               4 బిళ్ళలు ఉన్నాయి
             </span>
           </div>
+          <p id="focusReminderStatus" class="text-center text-xs font-extrabold text-primary"></p>
 
           <!-- Educational Medical Image -->
           <div class="bg-cream rounded-2xl p-5 border border-secondary/50 flex flex-col items-center justify-center text-center gap-2">
@@ -881,11 +882,22 @@
               <div>
                 <label class="block text-xs font-extrabold uppercase text-darkgreen mb-1">Time Slot</label>
                 <select id="newMedTime" class="w-full bg-pure border border-secondary/70 rounded-xl px-3.5 py-2.5 text-sm font-bold text-darkgreen">
+                  <option value="Not specified">Not specified — verify from prescription</option>
                   <option value="08:00 AM • Morning">08:00 AM • Morning</option>
                   <option value="01:30 PM • Afternoon">01:30 PM • Afternoon</option>
                   <option value="09:00 PM • Night">09:00 PM • Night</option>
-                  <option value="Not specified">Not specified — confirm from prescription</option>
                 </select>
+              </div>
+              <div class="sm:col-span-2 rounded-xl border border-secondary/60 bg-pure p-3 space-y-2">
+                <p class="text-xs font-extrabold uppercase text-darkgreen">Daily medication alarm times (patient local time; optional)</p>
+                <div id="newMedReminderTimes" class="space-y-2">
+                  <div class="flex items-center gap-2">
+                    <input type="time" step="60" data-medication-reminder-time class="min-w-0 flex-1 rounded-lg border border-secondary/70 bg-cream px-3 py-2 text-sm" aria-label="Daily medication alarm time" />
+                    <button type="button" onclick="this.parentElement.remove()" class="rounded-lg border border-secondary/70 px-3 py-2 text-xs font-bold">Remove</button>
+                  </div>
+                </div>
+                <button type="button" onclick="addMedicationReminderTime('newMedReminderTimes')" class="text-xs font-extrabold text-primary underline">+ Add another daily time</button>
+                <p class="text-[11px] leading-relaxed text-darkgreen/70">Only enter times confirmed by the guide and prescription. AI will not guess a medication schedule. The patient must enable notifications on their device.</p>
               </div>
               <div class="sm:col-span-2">
                 <label class="block text-xs font-extrabold uppercase text-darkgreen mb-1">Tablets remaining</label>
@@ -1241,6 +1253,14 @@
         activePatientKey = Object.keys(patientsDB)[0] || "";
         renderWorkspace();
       },
+      updatePatientData: (id, data) => {
+        const existing = patientsDB[id];
+        if (!existing || !data || typeof data !== "object") {
+          throw new Error("The patient reminder data could not be refreshed.");
+        }
+        patientsDB[id] = { ...data, id, username: existing.username };
+        renderWorkspace();
+      },
       addPatient: async (patient, invitePassword) => {
         if (patientsDB[patient.id]) {
           throw new Error("This patient profile already exists.");
@@ -1434,6 +1454,9 @@
 
                   <h3 class="text-lg font-extrabold text-darkgreen">${escapeHtml(med.name)}</h3>
                   <p class="text-xs font-bold text-primary">${escapeHtml(med.timeSlot)} • Salt: ${escapeHtml(med.genericSalt || med.name)}</p>
+                  ${Array.isArray(med.reminderTimes) && med.reminderTimes.length
+                    ? `<p class="text-xs font-extrabold text-primary">Daily alarm: ${escapeHtml(med.reminderTimes.join(", "))}</p>`
+                    : `<p class="text-xs text-darkgreen/65">No daily alarm configured</p>`}
                   <p class="text-xs text-darkgreen/85">${escapeHtml(med.englishNote)}</p>
                   <p class="text-xs font-extrabold text-primary">${escapeHtml(med.teluguNote)}</p>
                 </div>
@@ -1527,7 +1550,7 @@
     }
 
     function getTeluguTimeSlotLabel(slot = "") {
-      if (slot === "Not specified") return "సమయం నిర్ధారించాలి • Confirm time";
+      if (slot === "Not specified") return "ప్రిస్క్రిప్షన్ సమయం నిర్ధారించాలి • Confirm prescription time";
       if (slot === "Multiple times • See instructions") return "అనేక సమయాలు • Multiple times";
       if (slot.includes("Morning")) return "8:00 AM • ఉదయం";
       if (slot.includes("Afternoon")) return "1:30 PM • మధ్యాహ్నం";
@@ -1683,6 +1706,7 @@
         document.getElementById("focusParentName").textContent = patient.fullName;
         document.getElementById("focusStepBadge").textContent = "0 / 0";
         document.getElementById("focusTimeSlot").textContent = "No scheduled medicines";
+        document.getElementById("focusReminderStatus").textContent = "";
         document.getElementById("focusPillsLeft").textContent = "0";
         document.getElementById("focusCategoryPill").textContent = "Please ask your care guide to add your medicine.";
         document.getElementById("focusMedName").textContent = "No medicines scheduled";
@@ -1707,6 +1731,12 @@
       document.getElementById("focusParentName").textContent = teluguName;
       document.getElementById("focusStepBadge").textContent = `${focusMedIndex + 1} / ${meds.length}`;
       document.getElementById("focusTimeSlot").textContent = getTeluguTimeSlotLabel(med.timeSlot);
+      const reminderTimes = Array.isArray(med.reminderTimes)
+        ? [...new Set(med.reminderTimes.filter((time) => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)))].sort()
+        : [];
+      document.getElementById("focusReminderStatus").textContent = reminderTimes.length
+        ? `రోజువారీ అలారం • Daily alarm: ${reminderTimes.join(", ")}`
+        : "రోజువారీ అలారం సెట్ చేయలేదు • No daily alarm set";
       document.getElementById("focusPillsLeft").textContent = `${med.remainingTablets} బిళ్ళలు`;
       document.getElementById("focusCategoryPill").textContent = getTeluguCategoryLabel(med.category);
       document.getElementById("focusMedName").textContent = med.name.split("(")[0].trim();
@@ -2058,6 +2088,9 @@
       document.getElementById("newMedPhotoPreview").classList.add("hidden");
       document.getElementById("addStripPhotoKind").value = "medicine";
       document.getElementById("addStripAdditionalDetails").open = false;
+      document.getElementById("newMedTime").value = "Not specified";
+      document.getElementById("newMedReminderTimes").replaceChildren();
+      addMedicationReminderTime("newMedReminderTimes");
       document.getElementById("addStripModal").classList.remove("hidden");
     }
 
@@ -2267,6 +2300,36 @@
       }
     }
 
+    function addMedicationReminderTime(containerId, initialValue = "") {
+      const container = document.getElementById(containerId);
+      if (!container) return;
+
+      const row = document.createElement("div");
+      row.className = "flex items-center gap-2";
+      const input = document.createElement("input");
+      input.type = "time";
+      input.step = "60";
+      input.value = /^\d{2}:\d{2}$/.test(initialValue) ? initialValue : "";
+      input.dataset.medicationReminderTime = "";
+      input.setAttribute("aria-label", "Daily medication alarm time");
+      input.className = "min-w-0 flex-1 rounded-lg border border-secondary/70 bg-cream px-3 py-2 text-sm";
+      const removeButton = document.createElement("button");
+      removeButton.type = "button";
+      removeButton.textContent = "Remove";
+      removeButton.className = "rounded-lg border border-secondary/70 px-3 py-2 text-xs font-bold";
+      removeButton.addEventListener("click", () => row.remove());
+      row.append(input, removeButton);
+      container.append(row);
+    }
+
+    function getMedicationReminderTimes(container) {
+      if (!container) return [];
+      return [...new Set([...container.querySelectorAll("[data-medication-reminder-time]")]
+        .map((input) => input.value.trim())
+        .filter((time) => /^\d{2}:\d{2}$/.test(time)))]
+        .sort();
+    }
+
     function renderScannedMedicineDrafts(medicines, uploadedMedicinePhoto = "") {
       const patient = patientsDB[activePatientKey];
       const container = document.getElementById("addStripScanEntries");
@@ -2281,6 +2344,10 @@
           englishNote: typeof medicine.englishNote === "string" ? medicine.englishNote.trim() : "",
           teluguNote: typeof medicine.teluguNote === "string" ? medicine.teluguNote.trim() : "",
           timeSlot: typeof medicine.timeSlot === "string" ? medicine.timeSlot : "Not specified",
+          reminderTimeSuggestion: typeof medicine.reminderTimeSuggestion === "string" &&
+            /^\d{2}:\d{2}$/.test(medicine.reminderTimeSuggestion)
+            ? medicine.reminderTimeSuggestion
+            : "",
           directionConfidence: Number.isFinite(medicine.directionConfidence) ? medicine.directionConfidence : 0,
           confidence: Number.isFinite(medicine.confidence) ? medicine.confidence : 0,
           ...(uploadedMedicinePhoto ? { imageDataUrl: uploadedMedicinePhoto } : {})
@@ -2385,6 +2452,40 @@
         timeLabel.append(timeSlot);
         row.append(timeLabel);
 
+        const reminderGroup = document.createElement("div");
+        reminderGroup.className = "rounded-lg border border-secondary/50 bg-cream p-2 space-y-2";
+        const reminderLabel = document.createElement("p");
+        reminderLabel.className = "text-xs font-bold text-darkgreen/75";
+        reminderLabel.textContent = medicine.reminderTimeSuggestion
+          ? `AI found ${medicine.reminderTimeSuggestion} in the directions. Verify before setting an alarm.`
+          : "Daily alarm times in the patient's local time (optional; enter only times confirmed by the guide/prescription).";
+        reminderGroup.append(reminderLabel);
+        const reminderTimes = document.createElement("div");
+        reminderTimes.dataset.reminderTimeContainer = "";
+        reminderTimes.className = "space-y-2";
+        reminderTimes.id = `scan-reminder-times-${index}`;
+        reminderGroup.append(reminderTimes);
+        addMedicationReminderTime(reminderTimes.id, medicine.reminderTimeSuggestion);
+        const addReminderButton = document.createElement("button");
+        addReminderButton.type = "button";
+        addReminderButton.textContent = "+ Add another daily time";
+        addReminderButton.className = "text-xs font-extrabold text-primary underline";
+        addReminderButton.addEventListener("click", () => addMedicationReminderTime(reminderTimes.id));
+        reminderGroup.append(addReminderButton);
+        if (medicine.reminderTimeSuggestion) {
+          const confirmLabel = document.createElement("label");
+          confirmLabel.className = "flex items-start gap-2 text-xs font-bold text-darkgreen";
+          const confirm = document.createElement("input");
+          confirm.type = "checkbox";
+          confirm.dataset.scanReminderConfirm = "";
+          confirm.className = "mt-0.5 accent-primary";
+          const confirmText = document.createElement("span");
+          confirmText.textContent = "I verified the suggested alarm time against the prescription.";
+          confirmLabel.append(confirm, confirmText);
+          reminderGroup.append(confirmLabel);
+        }
+        row.append(reminderGroup);
+
         const teluguNote = document.createElement("p");
         teluguNote.className = "text-xs text-darkgreen/75";
         teluguNote.textContent = medicine.teluguNote || "సూచనలు నిర్ధారించాలి.";
@@ -2480,10 +2581,20 @@
             activeIngredient: row.querySelector("[data-scan-ingredient]").value.trim(),
             directions: row.querySelector("[data-scan-directions]").value.trim(),
             englishNote: row.querySelector("[data-scan-interpretation]").value.trim(),
-            timeSlot: row.querySelector("[data-scan-time-slot]").value
+            timeSlot: row.querySelector("[data-scan-time-slot]").value,
+            reminderTimes: getMedicationReminderTimes(row.querySelector("[data-reminder-time-container]"))
           },
           quantity
         });
+        if (
+          medicine.reminderTimeSuggestion &&
+          entries[entries.length - 1].medicine.reminderTimes.length &&
+          !row.querySelector("[data-scan-reminder-confirm]")?.checked
+        ) {
+          setAddStripScanStatus("Verify the AI-read alarm time against the prescription before saving.", true);
+          row.querySelector("[data-scan-reminder-confirm]")?.focus();
+          return;
+        }
       }
 
       const usedMedicines = patient.medications.slice();
@@ -2502,6 +2613,7 @@
           genericSalt,
           category: "Needs confirmation",
           timeSlot: medicine.timeSlot,
+          reminderTimes: medicine.reminderTimes,
           englishNote: medicine.englishNote || medicine.directions ||
             "Directions were not clearly visible. Check the original prescription with your care guide.",
           teluguNote: medicine.teluguNote || "సూచనలు స్పష్టంగా లేవు. అసలు ప్రిస్క్రిప్షన్‌ను చూసి ధృవీకరించండి.",
@@ -2590,34 +2702,22 @@
       const lower = rawName.toLowerCase();
       let category = "General Care";
       let salt = rawName;
-      let eng = "Take 1 tablet after food with water.";
-      let tel = "భోజనం తర్వాత 1 బిళ్ళ వేసుకోండి";
-      let slot = "08:00 AM • Morning";
+      const eng = "Directions were not provided. Confirm them against the prescription or prescriber.";
+      const tel = "ప్రిస్క్రిప్షన్‌ను చూసి సూచనలు నిర్ధారించండి.";
+      const slot = "Not specified";
 
       if (lower.includes("telm")) {
         category = "Blood Pressure";
         salt = "Telmisartan 40mg";
-        eng = "Take 1 tablet after breakfast for blood pressure.";
-        tel = "టిఫిన్ తర్వాత 1 బిళ్ళ వేసుకోండి";
-        slot = "08:00 AM • Morning";
       } else if (lower.includes("pan")) {
         category = "Gastro / Acidity";
         salt = "Pantoprazole 40mg + Domperidone";
-        eng = "Take 1 capsule 30 mins before breakfast.";
-        tel = "టిఫిన్ కు 30 నిమిషాల ముందు 1 బిళ్ళ వేసుకోండి";
-        slot = "08:00 AM • Morning";
       } else if (lower.includes("dolo") || lower.includes("para")) {
         category = "Pain / Fever";
         salt = "Paracetamol 650mg";
-        eng = "Take 1 tablet after food if fever or body pain.";
-        tel = "జ్వరం లేదా ఒళ్ళు నొప్పులు ఉంటే భోజనం తర్వాత 1 బిళ్ళ వేసుకోండి";
-        slot = "01:30 PM • Afternoon";
       } else if (lower.includes("glyco") || lower.includes("met")) {
         category = "Diabetes";
         salt = "Metformin 500mg";
-        eng = "Take 1 tablet after dinner.";
-        tel = "రాత్రి భోజనం తర్వాత 1 బిళ్ళ వేసుకోండి";
-        slot = "09:00 PM • Night";
       }
 
       modalDetectedSalt = salt;
@@ -2638,9 +2738,9 @@
             if (requestId !== addStripCategorizationRequest) return;
             modalDetectedSalt = result.genericSalt || rawName;
             if (catInput) catInput.value = result.category || "General Care";
-            if (timeSelect) timeSelect.value = result.timeSlot || "08:00 AM • Morning";
-            if (engInput) engInput.value = result.englishNote || "Take 1 tablet after food.";
-            if (telInput) telInput.value = result.teluguNote || "భోజనం తర్వాత 1 బిళ్ళ వేసుకోండి";
+            if (timeSelect) timeSelect.value = "Not specified";
+            if (engInput) engInput.value = "Directions were not provided. Confirm them against the prescription or prescriber.";
+            if (telInput) telInput.value = "ప్రిస్క్రిప్షన్‌ను చూసి సూచనలు నిర్ధారించండి.";
             if (badgeEl) badgeEl.textContent = `Category: ${result.category || "General Care"}`;
             if (saltEl) saltEl.textContent = `Salt: ${result.genericSalt || rawName}`;
 
@@ -2664,14 +2764,16 @@
       }
 
       const patient = patientsDB[activePatientKey];
+      const reminderTimes = getMedicationReminderTimes(document.getElementById("newMedReminderTimes"));
       const newMed = {
         id: "med_" + Date.now(),
         name,
         genericSalt: modalDetectedSalt || name,
         category: document.getElementById("newMedCategory")?.value || "General Care",
-        timeSlot: document.getElementById("newMedTime")?.value || "08:00 AM • Morning",
-        englishNote: document.getElementById("newMedEnglish")?.value || "Take 1 tablet after food.",
-        teluguNote: document.getElementById("newMedTelugu")?.value || "భోజనం తర్వాత 1 బిళ్ళ వేసుకోండి",
+        timeSlot: document.getElementById("newMedTime")?.value || "Not specified",
+        englishNote: document.getElementById("newMedEnglish")?.value || "Directions were not provided. Confirm them against the prescription or prescriber.",
+        teluguNote: document.getElementById("newMedTelugu")?.value || "ప్రిస్క్రిప్షన్‌ను చూసి సూచనలు నిర్ధారించండి.",
+        reminderTimes,
         remainingTablets: quantity,
         ...(newMedicinePhotoDataUrl ? { imageDataUrl: newMedicinePhotoDataUrl } : {}),
         status: "PENDING",
@@ -2885,6 +2987,10 @@
               timeSlot: slot,
               englishNote: eng,
               teluguNote: tel,
+              reminderTimeSuggestion: /^\d{2}:\d{2}$/.test(item.reminderTimeSuggestion)
+                ? item.reminderTimeSuggestion
+                : "",
+              reminderTimes: [],
               remainingTablets: 10,
               status: "PENDING",
               takenAt: ""
@@ -2898,8 +3004,8 @@
           }
         }
 
-        const safeItemsHtml = lastSafeAiItems.map((item) => `
-          <div class="bg-pure rounded-2xl p-3.5 border border-primary/50 space-y-1">
+        const safeItemsHtml = lastSafeAiItems.map((item, index) => `
+          <div class="bg-pure rounded-2xl p-3.5 border border-primary/50 space-y-2" data-ai-reminder-card="${index}">
             <div class="flex items-center justify-between gap-2">
               <span class="text-xs font-extrabold text-primary uppercase">Review &amp; Confirm</span>
               <span class="bg-sage text-primary text-[11px] font-extrabold px-2 py-0.5 rounded-md">${escapeHtml(item.category)}</span>
@@ -2907,9 +3013,23 @@
             <p class="text-sm font-extrabold text-darkgreen">${escapeHtml(item.name)} (${escapeHtml(item.genericSalt)})</p>
             <p class="text-xs text-darkgreen/80">${escapeHtml(item.timeSlot)} · ${escapeHtml(item.englishNote)}</p>
             <p class="text-xs text-darkgreen/80">${escapeHtml(item.teluguNote)}</p>
+            <p class="text-xs font-extrabold text-darkgreen">Daily alarm times (patient local time; optional)</p>
+            <div id="ai-reminder-times-${index}" data-reminder-time-container class="space-y-2"></div>
+            <button type="button" onclick="addMedicationReminderTime('ai-reminder-times-${index}')" class="text-xs font-extrabold text-primary underline">+ Add another daily time</button>
+            <p class="text-[11px] text-darkgreen/70">${
+              item.reminderTimeSuggestion
+                ? `AI found ${escapeHtml(item.reminderTimeSuggestion)} in the text. Verify it against the prescription.`
+                : "No exact clock time was found. AI will not guess; enter only a time confirmed by the guide/prescriber."
+            }</p>
+            ${item.reminderTimeSuggestion
+              ? `<label class="flex items-start gap-2 text-xs font-bold text-darkgreen"><input type="checkbox" data-ai-reminder-confirm class="mt-0.5 accent-primary" /><span>I verified the AI-read time against the prescription.</span></label>`
+              : ""}
           </div>`).join("");
         const html = duplicateHtml + safeItemsHtml;
         resultsEl.innerHTML = html || `<div class="bg-pure rounded-2xl p-4 text-sm text-darkgreen">No clear medicine entries found.</div>`;
+        lastSafeAiItems.forEach((item, index) => {
+          addMedicationReminderTime(`ai-reminder-times-${index}`, item.reminderTimeSuggestion);
+        });
         if (badgeEl) {
           badgeEl.textContent = hasDuplicate ? "Duplicate Caught!" : "Review Before Adding";
           badgeEl.className = hasDuplicate
@@ -2936,7 +3056,23 @@
       const patient = patientsDB[activePatientKey];
       const usedMedicines = patient.medications.slice();
       const medicinesToAdd = [];
-      for (const medicine of lastSafeAiItems) {
+      for (const [index, medicine] of lastSafeAiItems.entries()) {
+        const card = document.querySelector(`[data-ai-reminder-card="${index}"]`);
+        const reminderTimes = getMedicationReminderTimes(card?.querySelector("[data-reminder-time-container]"));
+        if (
+          medicine.reminderTimeSuggestion &&
+          reminderTimes.length &&
+          !card?.querySelector("[data-ai-reminder-confirm]")?.checked
+        ) {
+          document.getElementById("aiSummaryNote").textContent =
+            `Verify the AI-read alarm time for ${medicine.name} before adding it.`;
+          card?.querySelector("[data-ai-reminder-confirm]")?.focus();
+          return;
+        }
+        medicine.reminderTimes = reminderTimes;
+        medicine.reminderTimeSource = medicine.reminderTimeSuggestion && reminderTimes.length
+          ? "ai-confirmed"
+          : "guide";
         if (usedMedicines.some((existing) => isDuplicateMedication(medicine, existing))) continue;
         usedMedicines.push(medicine);
         medicinesToAdd.push(medicine);
