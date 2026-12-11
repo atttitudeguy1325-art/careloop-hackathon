@@ -322,6 +322,9 @@
               <button onclick="switchWorkspaceTab('vault')" class="text-xs sm:text-sm font-extrabold text-primary underline mt-1">
                 Generate 30-Min ER QR Pass →
               </button>
+              <button type="button" data-open-er-qr-scanner class="block text-xs sm:text-sm font-extrabold text-primary underline mt-1">
+                Scan ER QR Pass
+              </button>
             </div>
           </div>
 
@@ -520,6 +523,13 @@
               class="w-full bg-pure hover:bg-sage text-darkgreen border border-primary font-bold text-xs sm:text-sm py-2.5 px-4 rounded-2xl transition min-h-[44px]"
             >
               Send Low-Stock Refill List
+            </button>
+            <button
+              type="button"
+              data-open-er-qr-scanner
+              class="w-full rounded-2xl border border-primary bg-sage px-4 py-3 text-xs font-extrabold text-darkgreen transition hover:bg-secondary/40 sm:text-sm"
+            >
+              Scan ER QR Pass
             </button>
           </div>
         </section>
@@ -1089,6 +1099,7 @@
 
     window.CareLoop = {
       getPatients: () => patientsDB,
+      getActivePatient: () => patientsDB[activePatientKey] || null,
       selectPatient: (key) => selectParent(key),
       setPersistenceHandler: (handler) => {
         persistPatientHandler = handler;
