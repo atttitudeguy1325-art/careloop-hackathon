@@ -6,10 +6,12 @@ CareLoop is a React + Vite project that hosts the existing caregiver dashboard a
 
 1. Install Node.js 20 or newer.
 2. Install dependencies with `npm install`.
-3. Configure the Supabase URL, publishable key, and server-only service-role secret in `.env` as described below. Set `GEMINI_API_KEY` only if you want to enable image analysis.
+3. Configure the Supabase URL, publishable key, and server-only service-role secret in `.env` as described below. Set `GEMINI_API_KEY` to enable image analysis and medicine-label/prescription text scanning.
 4. Run `npm run dev`, then open the Vite URL shown in the terminal.
 
 Supabase configuration is required for sign-in and patient data. Image analysis is optional and reports a clear configuration error until its Gemini key is set.
+
+The Elder View prefers the caregiver-uploaded photo attached to that exact medicine. If no photo is attached, it searches Openverse for a matching product image and displays it only when the medicine identity and a reusable Creative Commons/public-domain license are verified; otherwise it shows a placeholder rather than an unrelated condition diagram. Attribution, the original source, and the license are linked below the image. Uploaded strip/package photos are compressed and stored with the patient's medication data under the existing row-level security policies.
 
 ## Supabase setup
 
@@ -21,7 +23,7 @@ Supabase configuration is required for sign-in and patient data. Image analysis 
 
 Username login uses internal, non-deliverable Auth email aliases. This is a demo-oriented approach, not a production account system. Guides can manage their own patients; database row-level security continues to prevent one Guide from accessing another Guide's patients.
 
-Patient profiles and medications are stored in Supabase and protected by row-level security. Existing browser-local demo accounts are not imported. Use synthetic data for testing; this project is not a certified or production-ready health-record system.
+Patient profiles and medications are stored in Supabase and protected by row-level security. Existing browser-local demo accounts are not imported. Add Strip photo scanning and the AI RX Categorizer can read prescription photos, extract directions, and interpret clearly legible standard morning-afternoon-night notation while retaining the original text for review. Duplicate entries are filtered during scanning and checked again before saving. Verify medicine names, directions, schedule, and tablet counts against the prescription; unclear instructions must be confirmed with the prescriber. The AI does not recommend missing doses or fill in unclear directions. Use synthetic data for testing; this project is not a certified or production-ready health-record system.
 
 ## Optional Twilio test calls
 
