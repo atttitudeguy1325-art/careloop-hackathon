@@ -585,9 +585,20 @@
             <svg aria-hidden="true" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
               <path d="M4 6h16M4 12h16M4 18h16" />
             </svg>
-            <span>ఎంపికలు • Options</span>
+            <span class="sr-only">Elder view menu</span>
           </summary>
           <div class="elder-options-panel absolute right-4 z-40 mt-2 w-64 rounded-2xl border border-secondary/60 bg-pure p-3 shadow-xl">
+            <label for="elderLanguageSelect" class="mb-1 block px-1 text-sm font-bold text-darkgreen">Language</label>
+            <select id="elderLanguageSelect" aria-label="Change language" onchange="setElderLanguage(this.value)" class="w-full rounded-xl border border-secondary/60 bg-pure px-3 py-3 text-sm font-bold text-darkgreen min-h-[48px]">
+              <option value="te">?????? (Telugu)</option>
+              <option value="en">English</option>
+              <option value="hi">?????? (Hindi)</option>
+              <option value="ta">????? (Tamil)</option>
+              <option value="kn">????? (Kannada)</option>
+              <option value="ml">?????? (Malayalam)</option>
+              <option value="mr">????? (Marathi)</option>
+              <option value="bn">????? (Bengali)</option>
+            </select>
             <button
               type="button"
               onclick="toggleTextSize(); this.closest('details').open = false"
@@ -1213,6 +1224,15 @@
       if (label2) label2.textContent = isLarge ? "Large" : "Normal";
     }
 
+    function setElderLanguage(language) {
+      const supported = ["te", "en", "hi", "ta", "kn", "ml", "mr", "bn"];
+      const selected = supported.includes(language) ? language : "te";
+      localStorage.setItem("careloopElderLanguage", selected);
+      document.documentElement.lang = selected;
+      const select = document.getElementById("elderLanguageSelect");
+      if (select) select.value = selected;
+    }
+
     function selectParent(key) {
       if (!patientsDB[key]) return;
       if (key !== activePatientKey) notifyErQrPayload(null);
@@ -1503,6 +1523,7 @@
     }
 
     function openElderFocusLayout(medIndex = 0) {
+      setElderLanguage(localStorage.getItem("careloopElderLanguage") || "te");
       if (!patientsDB[activePatientKey]) return;
       focusMedIndex = typeof medIndex === "number" ? medIndex : 0;
       document.getElementById("layout4Workspace").classList.add("hidden");

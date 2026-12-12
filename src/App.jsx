@@ -602,6 +602,8 @@ export default function App() {
   const [authError, setAuthError] = useState("");
   const [loadingWorkspace, setLoadingWorkspace] = useState(false);
   const [showAddPatient, setShowAddPatient] = useState(false);
+  const [showPermissionSetup, setShowPermissionSetup] = useState(false);
+  const [locationPermissionMessage, setLocationPermissionMessage] = useState("");
   const [showErQrScanner, setShowErQrScanner] = useState(false);
   const [erQrPayload, setErQrPayload] = useState("");
   const [erQrPassStatus, setErQrPassStatus] = useState("");
@@ -611,6 +613,15 @@ export default function App() {
   const [pushBusy, setPushBusy] = useState(false);
   const [pushMessage, setPushMessage] = useState("");
   const [pushError, setPushError] = useState("");
+
+  useEffect(() => {
+    if (session?.role === "patient") {
+      setShowPermissionSetup(true);
+      setLocationPermissionMessage("");
+    } else {
+      setShowPermissionSetup(false);
+    }
+  }, [session?.userId, session?.role]);
   const [activeAlarms, setActiveAlarms] = useState([]);
   const [alarmSettings, setAlarmSettings] = useState(loadAlarmSettings);
   const [alarmSettingsOpen, setAlarmSettingsOpen] = useState(false);
@@ -1689,15 +1700,16 @@ export default function App() {
         throw new Error("Background alarms are not supported by this browser or connection.");
       }
 
+      // Ask before any network awaits so the browser still recognizes the button click.
+      const permission = await window.Notification.requestPermission();
+      if (permission !== "granted") {
+        throw new Error("Allow notifications in your browser settings to receive medication alarms.");
+      }
+
       const keyResponse = await fetch("/api/push/vapid-public-key");
       const keyResult = await keyResponse.json();
       if (!keyResponse.ok || typeof keyResult.publicKey !== "string") {
         throw new Error(keyResult.error || "Background alarms are not configured.");
-      }
-
-      const permission = await window.Notification.requestPermission();
-      if (permission !== "granted") {
-        throw new Error("Allow notifications in your browser settings to receive medication alarms.");
       }
 
       const registration = await navigator.serviceWorker.register("/service-worker.js");
@@ -1744,6 +1756,23 @@ export default function App() {
     } finally {
       setPushBusy(false);
     }
+  }
+
+  function requestLocationForEmergency() {
+    if (!navigator.geolocation) {
+      setLocationPermissionMessage("Location access is not available in this browser.");
+      return;
+    }
+    setLocationPermissionMessage("Waiting for your browser’s location permission…");
+    navigator.geolocation.getCurrentPosition(
+      () => setLocationPermissionMessage("Location access is enabled. Your location is only requested again if you start an emergency call."),
+      (error) => {
+        setLocationPermissionMessage(error.code === error.PERMISSION_DENIED
+          ? "Location access is blocked. You can allow it later in your browser’s site settings."
+          : "Could not check location access. You can try again or allow it later in browser settings.");
+      },
+      { enableHighAccuracy: false, timeout: 10000, maximumAge: 0 }
+    );
   }
 
   async function sendPatientPushTest() {
@@ -1909,6 +1938,32 @@ export default function App() {
       {erQrPayload && qrCodeMounts.fullscreen && createPortal(
         <QRCodeSVG value={erQrPayload} size={224} fgColor="#26352C" level="M" title="Active patient ER doctor scan pass QR code" />,
         qrCodeMounts.fullscreen
+      )}
+
+      {showPermissionSetup && session?.role === "patient" && (
+        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-darkgreen/55 p-4" role="presentation">
+          <section role="dialog" aria-modal="true" aria-labelledby="permissionSetupTitle" className="w-full max-w-lg rounded-3xl border border-secondary/60 bg-pure p-6 shadow-2xl">
+            <h2 id="permissionSetupTitle" className="text-2xl font-extrabold text-darkgreen">Set up this device</h2>
+            <p className="mt-2 text-sm leading-relaxed text-darkgreen/75">Allow notifications for medication reminders and location access so you can share your position if you place an emergency call. Your location is not sent or saved during setup; it is requested again only when you start an emergency call.</p>
+            <div className="mt-5 grid gap-3">
+              <div className="rounded-2xl border border-secondary/50 bg-sage/50 p-4">
+                <h3 className="font-extrabold text-darkgreen">Medication notifications and alarms</h3>
+                <p className="mt-1 text-xs text-darkgreen/75">Your browser will ask before enabling notifications. Alarm sound also starts after your interaction with the page.</p>
+                <button type="button" onClick={enablePatientReminders} disabled={pushBusy} className="mt-3 min-h-12 w-full rounded-xl bg-primary px-4 py-3 font-extrabold text-pure hover:bg-hovergreen disabled:opacity-60">
+                  {pushBusy ? "Setting up…" : "Enable notifications and alarms"}
+                </button>
+                {pushMessage && <p role="status" className="mt-2 text-sm font-bold text-primary">{pushMessage}</p>}
+                {pushError && <p role="alert" className="mt-2 text-sm font-bold text-emergency">{pushError}</p>}
+              </div>
+              <div className="rounded-2xl border border-secondary/50 bg-sage/50 p-4">
+                <h3 className="font-extrabold text-darkgreen">Emergency location</h3>
+                <button type="button" onClick={requestLocationForEmergency} className="mt-3 min-h-12 w-full rounded-xl border border-primary bg-pure px-4 py-3 font-extrabold text-darkgreen hover:bg-sage">Allow location access</button>
+                {locationPermissionMessage && <p role="status" className="mt-2 text-sm text-darkgreen/80">{locationPermissionMessage}</p>}
+              </div>
+            </div>
+            <button type="button" onClick={() => setShowPermissionSetup(false)} className="mt-5 min-h-12 w-full rounded-xl border-2 border-primary px-4 py-3 font-extrabold text-darkgreen hover:bg-sage">Continue to CareLoop</button>
+          </section>
+        </div>
       )}
 
       {showAddPatient && session?.role === "guide" && (
