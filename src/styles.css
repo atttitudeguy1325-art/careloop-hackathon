@@ -49,3 +49,86 @@ input:focus-visible {
 .legacy-workspace.patient-session #layout3ElderFocus > header button:first-child {
   display: none;
 }
+
+@media (max-width: 640px) {
+  .patient-session-toolbar {
+    gap: 0.625rem;
+    padding: 0.75rem;
+  }
+
+  .patient-session-toolbar > div:first-child {
+    flex: 1 1 100%;
+  }
+
+  .patient-session-toolbar > div:nth-child(2) {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+  }
+
+  .patient-session-toolbar > div:nth-child(2) button {
+    min-width: 0;
+    min-height: 48px;
+    padding: 0.625rem 0.5rem;
+    line-height: 1.25;
+  }
+
+  .patient-session-toolbar > div:nth-child(2) button:first-child,
+  .patient-session-toolbar > div:nth-child(2) button:last-child {
+    grid-column: 1 / -1;
+  }
+
+  .legacy-workspace.patient-session #layout3ElderFocus > header {
+    padding: 0.625rem 0.75rem;
+  }
+
+  .legacy-workspace.patient-session #layout3ElderFocus > main {
+    justify-content: flex-start;
+    padding: 0.875rem 0.75rem max(1rem, env(safe-area-inset-bottom));
+  }
+
+  .legacy-workspace.patient-session #layout3ElderFocus > main > div {
+    gap: 0.875rem;
+  }
+
+  .legacy-workspace.patient-session #layout3ElderFocus > main > div > :first-child {
+    padding: 0.875rem;
+  }
+
+  .legacy-workspace.patient-session #layout3ElderFocus > main > div > div:nth-child(2) {
+    padding: 1rem;
+    gap: 1rem;
+  }
+
+  .legacy-workspace.patient-session #layout3ElderFocus #focusTimeSlot,
+  .legacy-workspace.patient-session #layout3ElderFocus #focusPillsLeft {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    text-align: center;
+  }
+
+  .legacy-workspace.patient-session #layout3ElderFocus #focusMedName,
+  .legacy-workspace.patient-session #layout3ElderFocus #focusMedTelugu {
+    overflow-wrap: anywhere;
+  }
+
+  .legacy-workspace.patient-session #layout3ElderFocus #focusPreviousButton,
+  .legacy-workspace.patient-session #layout3ElderFocus #focusNextButton {
+    min-width: 0;
+    padding-inline: 0.625rem;
+    font-size: 0.8rem;
+  }
+
+  .legacy-workspace.patient-session #layout3ElderFocus #focusConfirmBtn {
+    min-height: 60px;
+    padding: 0.875rem 1rem;
+    font-size: 1.125rem;
+  }
+
+  .legacy-workspace.patient-session #layout3ElderFocus > main > div > button[onclick="triggerElderPanicFromFocus()"] {
+    min-height: 56px;
+    padding: 0.875rem 1rem;
+    font-size: 1rem;
+  }
+}
