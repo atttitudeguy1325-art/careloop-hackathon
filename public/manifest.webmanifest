@@ -9,9 +9,9 @@
   "theme_color": "#39765b",
   "icons": [
     {
-      "src": "/careloop-icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
+      "src": "/careloop-logo.png",
+      "sizes": "738x738",
+      "type": "image/png",
       "purpose": "any"
     }
   ]

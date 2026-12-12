@@ -690,7 +690,7 @@ export default function App() {
       if (session?.role !== "patient" || session.patientId !== payload.patientId) {
         navigator.serviceWorker?.ready.then((registration) => registration.showNotification(payload.title || "Medication reminder", {
           body: payload.body || "A scheduled medicine reminder is due.",
-          icon: "/careloop-icon.svg",
+          icon: "/careloop-logo.png",
           tag: payload.tag,
           actions: payload.actions,
           data: { url: payload.url || "/", actionToken: payload.actionToken || "" }
