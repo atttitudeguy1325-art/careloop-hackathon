@@ -226,7 +226,7 @@ app.post("/api/er-pass", async (req, res) => {
 
   const { token, expiresAt } = createErPassToken(patientId);
   return res.json({
-    path: `/api/er-pass#token=${encodeURIComponent(token)}`,
+    path: `/#/er-pass?token=${encodeURIComponent(token)}`,
     expiresAt: new Date(expiresAt).toISOString()
   });
 });

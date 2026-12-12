@@ -37,6 +37,11 @@ function usernameAuthEmail(username) {
   return `${username.trim().toLowerCase()}@login.careloop.invalid`;
 }
 
+function getIncomingErPassPayload() {
+  if (typeof window === "undefined" || !window.location.hash.startsWith("#/er-pass?")) return "";
+  return `${window.location.origin}${window.location.pathname}${window.location.hash}`;
+}
+
 function vapidKeyToBytes(value) {
   const padding = "=".repeat((4 - value.length % 4) % 4);
   const base64 = (value + padding).replace(/-/g, "+").replace(/_/g, "/");
@@ -278,8 +283,8 @@ function LoginPage({ authError, hasAuthSession, onSignIn, onSignUp, onSignOut })
     <main className="min-h-screen flex items-center justify-center px-4 py-10">
       <section className="w-full max-w-md bg-pure rounded-3xl border border-secondary/50 shadow-soft p-6 sm:p-8">
         <div className="text-center mb-7">
-          <div className="mx-auto w-14 h-14 rounded-2xl bg-sage flex items-center justify-center">
-            <CareLoopLogo className="h-11 w-11" />
+          <div className="mx-auto w-24 h-24 rounded-2xl bg-sage flex items-center justify-center">
+            <CareLoopLogo className="h-20 w-20" />
           </div>
           <h1 className="text-3xl font-extrabold text-darkgreen mt-4">Welcome to CareLoop</h1>
           <p className="text-sm text-darkgreen/75 mt-2">Sign in to your care workspace</p>
@@ -607,6 +612,7 @@ export default function App() {
   const [showAddPatient, setShowAddPatient] = useState(false);
   const [showPermissionSetup, setShowPermissionSetup] = useState(false);
   const [locationPermissionMessage, setLocationPermissionMessage] = useState("");
+  const [incomingErPassPayload, setIncomingErPassPayload] = useState(getIncomingErPassPayload);
   const [showErQrScanner, setShowErQrScanner] = useState(false);
   const [erQrPayload, setErQrPayload] = useState("");
   const [erQrPassStatus, setErQrPassStatus] = useState("");
@@ -638,6 +644,10 @@ export default function App() {
   useEffect(() => {
     window.CareLoop?.setLanguage?.(uiLanguage);
   }, [uiLanguage]);
+
+  useEffect(() => {
+    if (incomingErPassPayload) setShowErQrScanner(true);
+  }, [incomingErPassPayload]);
 
   useEffect(() => {
     if (session?.role === "patient") {
@@ -690,7 +700,7 @@ export default function App() {
       if (session?.role !== "patient" || session.patientId !== payload.patientId) {
         navigator.serviceWorker?.ready.then((registration) => registration.showNotification(payload.title || "Medication reminder", {
           body: payload.body || "A scheduled medicine reminder is due.",
-          icon: "/careloop-logo.png",
+          icon: "/careloop-logo-v3.png",
           tag: payload.tag,
           actions: payload.actions,
           data: { url: payload.url || "/", actionToken: payload.actionToken || "" }
@@ -1846,6 +1856,35 @@ export default function App() {
     if (menu) menu.open = false;
   }
 
+  function positionOptionsMenu(event) {
+    const summary = event.currentTarget;
+    const menu = summary.closest("details");
+    const panel = menu?.querySelector(".session-options-panel");
+    if (!menu || !panel) return;
+    requestAnimationFrame(() => {
+      if (!menu.open) return;
+      if (window.matchMedia("(max-width: 640px)").matches) {
+        const rect = summary.getBoundingClientRect();
+        const panelWidth = Math.min(288, window.innerWidth - 32);
+        const left = Math.max(16, Math.min(rect.right - panelWidth, window.innerWidth - panelWidth - 16));
+        panel.style.position = "fixed";
+        panel.style.left = `${left}px`;
+        panel.style.right = "auto";
+        panel.style.top = `${rect.bottom + 8}px`;
+        panel.style.width = `${panelWidth}px`;
+      } else {
+        panel.removeAttribute("style");
+      }
+    });
+  }
+
+  function closeExternalErPass() {
+    setShowErQrScanner(false);
+    if (!incomingErPassPayload) return;
+    setIncomingErPassPayload("");
+    window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
+  }
+
   return (
     <div className="app-shell">
       {!authReady || loadingWorkspace ? (
@@ -1862,8 +1901,8 @@ export default function App() {
         />
       ) : (
         <div className={`session-toolbar flex flex-wrap items-center justify-between gap-3 bg-white border-b border-secondary/40 px-4 sm:px-6 py-3 ${session.role === "patient" ? "patient-session-toolbar" : ""}`}>
-          <div className="flex items-center gap-2">
-            <CareLoopLogo className="h-9 w-9 shrink-0" />
+          <div className="flex items-center gap-5">
+            <CareLoopLogo className="h-20 w-20 shrink-0" />
             <div>
               <p className="text-sm font-extrabold text-darkgreen">CareLoop <span className="font-semibold text-primary">/ {session.role === "guide" ? "Patient Guide" : "Patient"}</span></p>
               <p className="text-xs text-darkgreen/70">
@@ -1873,7 +1912,7 @@ export default function App() {
           </div>
           <div className="relative">
             <details className="session-options">
-              <summary aria-label="Open options menu" className="flex min-h-12 cursor-pointer list-none items-center gap-2 rounded-xl border-2 border-primary bg-pure px-4 py-2.5 font-extrabold text-darkgreen hover:bg-sage">
+              <summary onClick={positionOptionsMenu} aria-label="Open options menu" className="flex min-h-12 cursor-pointer list-none items-center gap-2 rounded-xl border-2 border-primary bg-pure px-4 py-2.5 font-extrabold text-darkgreen hover:bg-sage">
                 <svg aria-hidden="true" className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
                   <path d="M4 6h16M4 12h16M4 18h16" />
                 </svg>
@@ -2011,10 +2050,11 @@ export default function App() {
           onPatientAdded={handlePatientAdded}
         />
       )}
-      {showErQrScanner && session && (
+      {showErQrScanner && (session || incomingErPassPayload) && (
         <ErQrScannerModal
-          onClose={() => setShowErQrScanner(false)}
-          demoPayload={erQrPayload}
+          onClose={closeExternalErPass}
+          demoPayload={incomingErPassPayload || erQrPayload}
+          autoDecode={Boolean(incomingErPassPayload)}
         />
       )}
       {session?.role === "patient" && alarmSettingsOpen && (

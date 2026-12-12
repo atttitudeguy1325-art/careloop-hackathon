@@ -27,8 +27,8 @@ self.addEventListener("push", (event) => {
       }
       return self.registration.showNotification(payload.title || "Medication reminder", {
         body: payload.body || "A scheduled medicine reminder is due. Open CareLoop to review your care plan.",
-        icon: "/careloop-logo.png",
-        badge: "/careloop-logo.png",
+        icon: "/careloop-logo-v3.png",
+        badge: "/careloop-logo-v3.png",
         tag: payload.tag || "careloop-medication-reminder",
         actions: Array.isArray(payload.actions) ? payload.actions.slice(0, 2) : [],
         data: {

@@ -21,7 +21,7 @@ function getGuidePhone(value) {
   return digits.length >= 7 && digits.length <= 15 ? phone : "";
 }
 
-export default function ErQrScannerModal({ onClose, demoPayload }) {
+export default function ErQrScannerModal({ onClose, demoPayload, autoDecode = false }) {
   const videoRef = useRef(null);
   const frameCanvasRef = useRef(null);
   const streamRef = useRef(null);
@@ -54,10 +54,16 @@ export default function ErQrScannerModal({ onClose, demoPayload }) {
     setScanState("decoding");
     try {
       const url = new URL(String(payload || ""), window.location.origin);
-      if (url.origin !== window.location.origin || url.pathname !== "/api/er-pass") {
+      if (url.origin !== window.location.origin) {
         throw new Error("This QR code is not a secure CareLoop ER Pass.");
       }
-      const token = new URLSearchParams(url.hash.slice(1)).get("token");
+      const hashParts = url.hash.slice(1).split("?");
+      const isLegacyPass = url.pathname === "/api/er-pass";
+      const isAppPass = url.pathname === "/" && hashParts[0] === "/er-pass";
+      if (!isLegacyPass && !isAppPass) {
+        throw new Error("This QR code is not a secure CareLoop ER Pass.");
+      }
+      const token = new URLSearchParams(isAppPass ? (hashParts[1] || "") : url.hash.slice(1)).get("token");
       if (!token) throw new Error("This ER pass does not contain a valid access token.");
 
       const response = await fetch("/api/er-pass/resolve", {
@@ -205,6 +211,12 @@ export default function ErQrScannerModal({ onClose, demoPayload }) {
   }
 
   useEffect(() => () => stopCamera(), []);
+
+  useEffect(() => {
+    if (autoDecode && demoPayload) showDecodedPayload(demoPayload);
+    // Decode only when this modal is opened from a QR link.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoDecode, demoPayload]);
 
   useEffect(() => {
     function handleEscape(event) {
