@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import legacyHtml from "../main.html?raw";
 import ErQrScannerModal from "./components/ErQrScannerModal";
 import EmergencyStatusPanel from "./components/EmergencyStatusPanel";
+import CareLoopLogo from "./components/CareLoopLogo";
 import { QRCodeSVG } from "qrcode.react";
 import { isSupabaseConfigured, supabase } from "./supabase";
 import {
@@ -277,7 +278,9 @@ function LoginPage({ authError, hasAuthSession, onSignIn, onSignUp, onSignOut })
     <main className="min-h-screen flex items-center justify-center px-4 py-10">
       <section className="w-full max-w-md bg-pure rounded-3xl border border-secondary/50 shadow-soft p-6 sm:p-8">
         <div className="text-center mb-7">
-          <div className="mx-auto w-14 h-14 rounded-2xl bg-primary text-pure flex items-center justify-center text-2xl font-extrabold">C</div>
+          <div className="mx-auto w-14 h-14 rounded-2xl bg-sage flex items-center justify-center">
+            <CareLoopLogo className="h-11 w-11" />
+          </div>
           <h1 className="text-3xl font-extrabold text-darkgreen mt-4">Welcome to CareLoop</h1>
           <p className="text-sm text-darkgreen/75 mt-2">Sign in to your care workspace</p>
         </div>
@@ -687,7 +690,7 @@ export default function App() {
       if (session?.role !== "patient" || session.patientId !== payload.patientId) {
         navigator.serviceWorker?.ready.then((registration) => registration.showNotification(payload.title || "Medication reminder", {
           body: payload.body || "A scheduled medicine reminder is due.",
-          icon: "/careloop-icon-192.png",
+          icon: "/careloop-icon.svg",
           tag: payload.tag,
           actions: payload.actions,
           data: { url: payload.url || "/", actionToken: payload.actionToken || "" }
@@ -1859,11 +1862,14 @@ export default function App() {
         />
       ) : (
         <div className={`session-toolbar flex flex-wrap items-center justify-between gap-3 bg-white border-b border-secondary/40 px-4 sm:px-6 py-3 ${session.role === "patient" ? "patient-session-toolbar" : ""}`}>
-          <div>
-            <p className="text-sm font-extrabold text-darkgreen">CareLoop <span className="font-semibold text-primary">/ {session.role === "guide" ? "Patient Guide" : "Patient"}</span></p>
-            <p className="text-xs text-darkgreen/70">
-              {session.role === "guide" ? `${patientCount} patient profiles` : "Elder care view"}
-            </p>
+          <div className="flex items-center gap-2">
+            <CareLoopLogo className="h-9 w-9 shrink-0" />
+            <div>
+              <p className="text-sm font-extrabold text-darkgreen">CareLoop <span className="font-semibold text-primary">/ {session.role === "guide" ? "Patient Guide" : "Patient"}</span></p>
+              <p className="text-xs text-darkgreen/70">
+                {session.role === "guide" ? `${patientCount} patient profiles` : "Elder care view"}
+              </p>
+            </div>
           </div>
           <div className="relative">
             <details className="session-options">
