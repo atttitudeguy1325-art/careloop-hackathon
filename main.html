@@ -1135,6 +1135,7 @@
         return true;
       },
       selectPatient: (key) => selectParent(key),
+      setLanguage: (language) => setElderLanguage(language),
       setPersistenceHandler: (handler) => {
         persistPatientHandler = handler;
       },
@@ -1482,6 +1483,13 @@
     }
 
     function getTeluguCategoryLabel(cat) {
+      if (activeElderLanguage !== "te") {
+        const englishCategories = {
+          "Blood Pressure": "Blood pressure medicine", "Diabetes": "Diabetes medicine", "Cardiac": "Heart medicine",
+          "Gastro / Acidity": "Stomach medicine", "Pain / Fever": "Pain / fever medicine", "Supplements": "Supplement"
+        };
+        return activeElderLanguage === "en" ? (englishCategories[cat] || "Medicine") : elderText("category");
+      }
       const map = {
         "Blood Pressure": "బీపీ మందు",
         "Diabetes": "షుగర్ మందు",
@@ -1493,14 +1501,73 @@
       return map[cat] || "సాధారణ మందు";
     }
 
+    const elderLanguageText = {
+      en: {
+        noScheduled: "No scheduled medicines", askGuide: "Please ask your care guide to add your medicine.", noMedicines: "No medicines scheduled", guideSchedule: "Your care guide can add your medicine schedule.", noDose: "No medicine scheduled", confirmTime: "Confirm prescription time", multiple: "Multiple times", morning: "Morning period; exact time not recorded", afternoon: "Afternoon period; exact time not recorded", evening: "Evening period; exact time not recorded", night: "Night period; exact time not recorded", daily: "Daily alarm: {times} · Today's doses recorded: {taken}/{total}", noAlarm: "No daily alarm set", pills: "{count} tablets left", confirmDose: "I took the {time} dose", nextDose: "Next dose {time}", complete: "Today's doses recorded ✓", needSignIn: "Patient sign-in required", noSchedule: "No daily schedule", scannerPrompt: "Is this the correct medicine?", scan: "Scan medicine", emergency: "Call my care guide", emergencyNote: "This requests a caretaker call when configured; it does not contact emergency services or book an ambulance.", imageEmpty: "No medicine topic is available for an image search.", imageLoading: "Finding an educational image…", imageNote: "For education only; not a diagnosis or treatment recommendation.", previous: "← Previous", next: "Next →", category: "Medicine"
+      },
+      te: {
+        noScheduled: "షెడ్యూల్ చేసిన మందులు లేవు", askGuide: "మీ మందును జోడించమని సంరక్షకుడిని అడగండి.", noMedicines: "మందులు షెడ్యూల్ చేయలేదు", guideSchedule: "మీ సంరక్షకుడు మందుల షెడ్యూల్‌ను జోడించవచ్చు.", noDose: "మందు షెడ్యూల్ చేయలేదు", confirmTime: "ప్రిస్క్రిప్షన్ సమయాన్ని నిర్ధారించండి", multiple: "రోజులో పలుమార్లు", morning: "ఉదయం; ఖచ్చితమైన సమయం నమోదు కాలేదు", afternoon: "మధ్యాహ్నం; ఖచ్చితమైన సమయం నమోదు కాలేదు", evening: "సాయంత్రం; ఖచ్చితమైన సమయం నమోదు కాలేదు", night: "రాత్రి; ఖచ్చితమైన సమయం నమోదు కాలేదు", daily: "రోజువారీ అలారం: {times} · తీసుకున్నవి: {taken}/{total}", noAlarm: "రోజువారీ అలారం సెట్ చేయలేదు", pills: "మిగిలిన మాత్రలు: {count}", confirmDose: "{time} మోతాదు తీసుకున్నాను", nextDose: "తదుపరి మోతాదు {time}", complete: "ఈరోజు మోతాదులు నమోదు అయ్యాయి ✓", needSignIn: "రోగి ఖాతాతో సైన్ ఇన్ చేయండి", noSchedule: "రోజువారీ షెడ్యూల్ లేదు", scannerPrompt: "ఇది సరైన మందేనా?", scan: "మందును స్కాన్ చేయండి", emergency: "సంరక్షకుడికి కాల్ చేయండి", emergencyNote: "ఇది సంరక్షకుడికి కాల్ అభ్యర్థిస్తుంది; అత్యవసర సేవలకు కాల్ చేయదు.", imageEmpty: "చిత్ర శోధనకు మందు వివరాలు లేవు.", imageLoading: "విద్యా చిత్రం కోసం వెతుకుతోంది…", imageNote: "విద్యా సమాచారం మాత్రమే; రోగ నిర్ధారణ లేదా చికిత్స సూచన కాదు.", previous: "← మునుపటి", next: "తదుపరి →", category: "మందు"
+      },
+      hi: {
+        noScheduled: "कोई दवा निर्धारित नहीं है", askGuide: "दवा जोड़ने के लिए अपने देखभालकर्ता से कहें।", noMedicines: "कोई दवा निर्धारित नहीं है", guideSchedule: "आपका देखभालकर्ता दवा का समय जोड़ सकता है।", noDose: "कोई दवा निर्धारित नहीं है", confirmTime: "पर्चे का समय पुष्टि करें", multiple: "दिन में कई बार", morning: "सुबह; सही समय दर्ज नहीं है", afternoon: "दोपहर; सही समय दर्ज नहीं है", evening: "शाम; सही समय दर्ज नहीं है", night: "रात; सही समय दर्ज नहीं है", daily: "दैनिक अलार्म: {times} · आज दर्ज खुराक: {taken}/{total}", noAlarm: "दैनिक अलार्म सेट नहीं है", pills: "बाकी गोलियाँ: {count}", confirmDose: "मैंने {time} की खुराक ली", nextDose: "अगली खुराक {time}", complete: "आज की खुराकें दर्ज हैं ✓", needSignIn: "मरीज खाते से साइन इन करें", noSchedule: "दैनिक समय निर्धारित नहीं है", scannerPrompt: "क्या यह सही दवा है?", scan: "दवा स्कैन करें", emergency: "देखभालकर्ता को कॉल करें", emergencyNote: "यह देखभालकर्ता को कॉल का अनुरोध करता है; आपातकालीन सेवाओं को नहीं बुलाता।", imageEmpty: "दवा की तस्वीर उपलब्ध नहीं है।", imageLoading: "शैक्षिक तस्वीर खोजी जा रही है…", imageNote: "केवल जानकारी के लिए; निदान या उपचार की सलाह नहीं।", previous: "← पिछला", next: "अगला →", category: "दवा"
+      },
+      ta: {
+        noScheduled: "மருந்துகள் எதுவும் திட்டமிடப்படவில்லை", askGuide: "மருந்தைச் சேர்க்க உங்கள் பராமரிப்பாளரிடம் கேளுங்கள்.", noMedicines: "மருந்துகள் திட்டமிடப்படவில்லை", guideSchedule: "உங்கள் பராமரிப்பாளர் மருந்து அட்டவணையைச் சேர்க்கலாம்.", noDose: "மருந்து திட்டமிடப்படவில்லை", confirmTime: "மருந்துச் சீட்டு நேரத்தை உறுதிப்படுத்தவும்", multiple: "பல நேரங்கள்", morning: "காலை; சரியான நேரம் பதிவு செய்யப்படவில்லை", afternoon: "மதியம்; சரியான நேரம் பதிவு செய்யப்படவில்லை", evening: "மாலை; சரியான நேரம் பதிவு செய்யப்படவில்லை", night: "இரவு; சரியான நேரம் பதிவு செய்யப்படவில்லை", daily: "தினசரி அலாரம்: {times} · இன்று பதிவு செய்த அளவுகள்: {taken}/{total}", noAlarm: "தினசரி அலாரம் அமைக்கப்படவில்லை", pills: "மீதமுள்ள மாத்திரைகள்: {count}", confirmDose: "{time} அளவை எடுத்தேன்", nextDose: "அடுத்த அளவு {time}", complete: "இன்றைய அளவுகள் பதிவு செய்யப்பட்டன ✓", needSignIn: "நோயாளி கணக்கில் உள்நுழையவும்", noSchedule: "தினசரி அட்டவணை இல்லை", scannerPrompt: "இது சரியான மருந்தா?", scan: "மருந்தை ஸ்கேன் செய்", emergency: "பராமரிப்பாளரை அழைக்கவும்", emergencyNote: "இது பராமரிப்பாளருக்கு அழைப்பு கோரும்; அவசர சேவைகளை அழைக்காது.", imageEmpty: "மருந்துப் படம் கிடைக்கவில்லை.", imageLoading: "கல்விப் படம் தேடப்படுகிறது…", imageNote: "கல்விக்காக மட்டும்; நோயறிதல் அல்லது சிகிச்சை பரிந்துரை அல்ல.", previous: "← முந்தையது", next: "அடுத்து →", category: "மருந்து"
+      },
+      kn: {
+        noScheduled: "ಔಷಧಿಗಳನ್ನು ನಿಗದಿಪಡಿಸಿಲ್ಲ", askGuide: "ಔಷಧಿ ಸೇರಿಸಲು ಆರೈಕೆ ಮಾರ್ಗದರ್ಶಕರನ್ನು ಕೇಳಿ.", noMedicines: "ಔಷಧಿಗಳನ್ನು ನಿಗದಿಪಡಿಸಿಲ್ಲ", guideSchedule: "ನಿಮ್ಮ ಆರೈಕೆ ಮಾರ್ಗದರ್ಶಕರು ಔಷಧಿ ವೇಳಾಪಟ್ಟಿಯನ್ನು ಸೇರಿಸಬಹುದು.", noDose: "ಔಷಧಿ ನಿಗದಿಯಾಗಿಲ್ಲ", confirmTime: "ಪ್ರಿಸ್ಕ್ರಿಪ್ಷನ್ ಸಮಯವನ್ನು ದೃಢಪಡಿಸಿ", multiple: "ದಿನದಲ್ಲಿ ಹಲವು ಬಾರಿ", morning: "ಬೆಳಗ್ಗೆ; ನಿಖರ ಸಮಯ ದಾಖಲಾಗಿಲ್ಲ", afternoon: "ಮಧ್ಯಾಹ್ನ; ನಿಖರ ಸಮಯ ದಾಖಲಾಗಿಲ್ಲ", evening: "ಸಂಜೆ; ನಿಖರ ಸಮಯ ದಾಖಲಾಗಿಲ್ಲ", night: "ರಾತ್ರಿ; ನಿಖರ ಸಮಯ ದಾಖಲಾಗಿಲ್ಲ", daily: "ದೈನಂದಿನ ಅಲಾರಂ: {times} · ಇಂದು ದಾಖಲಿಸಿದ ಪ್ರಮಾಣ: {taken}/{total}", noAlarm: "ದೈನಂದಿನ ಅಲಾರಂ ಹೊಂದಿಸಿಲ್ಲ", pills: "ಉಳಿದ ಮಾತ್ರೆಗಳು: {count}", confirmDose: "{time} ಪ್ರಮಾಣ ತೆಗೆದುಕೊಂಡೆ", nextDose: "ಮುಂದಿನ ಪ್ರಮಾಣ {time}", complete: "ಇಂದಿನ ಪ್ರಮಾಣಗಳು ದಾಖಲಾಗಿವೆ ✓", needSignIn: "ರೋಗಿಯ ಖಾತೆಗೆ ಸೈನ್ ಇನ್ ಮಾಡಿ", noSchedule: "ದೈನಂದಿನ ವೇಳಾಪಟ್ಟಿ ಇಲ್ಲ", scannerPrompt: "ಇದು ಸರಿಯಾದ ಔಷಧಿಯೇ?", scan: "ಔಷಧಿ ಸ್ಕ್ಯಾನ್ ಮಾಡಿ", emergency: "ಆರೈಕೆದಾರರಿಗೆ ಕರೆ ಮಾಡಿ", emergencyNote: "ಇದು ಆರೈಕೆದಾರರಿಗೆ ಕರೆ ಕೋರುತ್ತದೆ; ತುರ್ತು ಸೇವೆಗಳಿಗೆ ಕರೆ ಮಾಡುವುದಿಲ್ಲ.", imageEmpty: "ಔಷಧಿಯ ಚಿತ್ರ ಲಭ್ಯವಿಲ್ಲ.", imageLoading: "ಶೈಕ್ಷಣಿಕ ಚಿತ್ರ ಹುಡುಕಲಾಗುತ್ತಿದೆ…", imageNote: "ಶೈಕ್ಷಣಿಕ ಉದ್ದೇಶಕ್ಕೆ ಮಾತ್ರ; ರೋಗನಿರ್ಣಯ ಅಥವಾ ಚಿಕಿತ್ಸೆಯ ಸಲಹೆಯಲ್ಲ.", previous: "← ಹಿಂದಿನದು", next: "ಮುಂದೆ →", category: "ಔಷಧಿ"
+      },
+      ml: {
+        noScheduled: "മരുന്നുകൾ ഷെഡ്യൂൾ ചെയ്തിട്ടില്ല", askGuide: "മരുന്ന് ചേർക്കാൻ പരിചാരകനോട് ആവശ്യപ്പെടുക.", noMedicines: "മരുന്നുകൾ ഷെഡ്യൂൾ ചെയ്തിട്ടില്ല", guideSchedule: "പരിചാരകന് മരുന്ന് ഷെഡ്യൂൾ ചേർക്കാം.", noDose: "മരുന്ന് ഷെഡ്യൂൾ ചെയ്തിട്ടില്ല", confirmTime: "കുറിപ്പിലെ സമയം ഉറപ്പാക്കുക", multiple: "ദിവസത്തിൽ പല തവണ", morning: "രാവിലെ; കൃത്യമായ സമയം രേഖപ്പെടുത്തിയിട്ടില്ല", afternoon: "ഉച്ചയ്ക്ക്; കൃത്യമായ സമയം രേഖപ്പെടുത്തിയിട്ടില്ല", evening: "വൈകുന്നേരം; കൃത്യമായ സമയം രേഖപ്പെടുത്തിയിട്ടില്ല", night: "രാത്രി; കൃത്യമായ സമയം രേഖപ്പെടുത്തിയിട്ടില്ല", daily: "ദൈനംദിന അലാറം: {times} · ഇന്ന് രേഖപ്പെടുത്തിയ ഡോസുകൾ: {taken}/{total}", noAlarm: "ദൈനംദിന അലാറം സജ്ജമാക്കിയിട്ടില്ല", pills: "ശേഷിക്കുന്ന ഗുളികകൾ: {count}", confirmDose: "{time} ഡോസ് എടുത്തു", nextDose: "അടുത്ത ഡോസ് {time}", complete: "ഇന്നത്തെ ഡോസുകൾ രേഖപ്പെടുത്തി ✓", needSignIn: "രോഗിയുടെ അക്കൗണ്ടിൽ പ്രവേശിക്കുക", noSchedule: "ദൈനംദിന ഷെഡ്യൂൾ ഇല്ല", scannerPrompt: "ഇത് ശരിയായ മരുന്നാണോ?", scan: "മരുന്ന് സ്കാൻ ചെയ്യുക", emergency: "പരിചാരകനെ വിളിക്കുക", emergencyNote: "ഇത് പരിചാരകനെ വിളിക്കാൻ അഭ്യർത്ഥിക്കുന്നു; അടിയന്തര സേവനങ്ങളെ വിളിക്കില്ല.", imageEmpty: "മരുന്നിന്റെ ചിത്രം ലഭ്യമല്ല.", imageLoading: "വിദ്യാഭ്യാസ ചിത്രം തിരയുന്നു…", imageNote: "വിദ്യാഭ്യാസത്തിനായി മാത്രം; രോഗനിർണയമോ ചികിത്സാ നിർദ്ദേശമോ അല്ല.", previous: "← മുമ്പത്തേത്", next: "അടുത്തത് →", category: "മരുന്ന്"
+      },
+      mr: {
+        noScheduled: "औषधे नियोजित नाहीत", askGuide: "औषध जोडण्यासाठी काळजी मार्गदर्शकाला सांगा.", noMedicines: "औषधे नियोजित नाहीत", guideSchedule: "तुमचे काळजी मार्गदर्शक औषधांचे वेळापत्रक जोडू शकतात.", noDose: "औषध नियोजित नाही", confirmTime: "प्रिस्क्रिप्शनची वेळ निश्चित करा", multiple: "दिवसातून अनेक वेळा", morning: "सकाळ; अचूक वेळ नोंदलेली नाही", afternoon: "दुपार; अचूक वेळ नोंदलेली नाही", evening: "संध्याकाळ; अचूक वेळ नोंदलेली नाही", night: "रात्र; अचूक वेळ नोंदलेली नाही", daily: "दररोजचा अलार्म: {times} · आज नोंदवलेले डोस: {taken}/{total}", noAlarm: "दररोजचा अलार्म सेट केलेला नाही", pills: "शिल्लक गोळ्या: {count}", confirmDose: "{time} चा डोस घेतला", nextDose: "पुढचा डोस {time}", complete: "आजचे डोस नोंदवले ✓", needSignIn: "रुग्ण खात्यात साइन इन करा", noSchedule: "दररोजचे वेळापत्रक नाही", scannerPrompt: "हे योग्य औषध आहे का?", scan: "औषध स्कॅन करा", emergency: "काळजीवाहकाला कॉल करा", emergencyNote: "यामुळे काळजीवाहकाला कॉलची विनंती होते; आपत्कालीन सेवांना कॉल होत नाही.", imageEmpty: "औषधाचा फोटो उपलब्ध नाही.", imageLoading: "शैक्षणिक चित्र शोधत आहे…", imageNote: "फक्त माहितीसाठी; निदान किंवा उपचाराचा सल्ला नाही.", previous: "← मागील", next: "पुढील →", category: "औषध"
+      },
+      bn: {
+        noScheduled: "কোনো ওষুধের সময়সূচি নেই", askGuide: "ওষুধ যোগ করতে পরিচর্যাকারীকে বলুন।", noMedicines: "কোনো ওষুধের সময়সূচি নেই", guideSchedule: "আপনার পরিচর্যাকারী ওষুধের সময়সূচি যোগ করতে পারেন।", noDose: "কোনো ওষুধ নির্ধারিত নেই", confirmTime: "প্রেসক্রিপশনের সময় নিশ্চিত করুন", multiple: "দিনে একাধিকবার", morning: "সকাল; সঠিক সময় নথিভুক্ত নেই", afternoon: "দুপুর; সঠিক সময় নথিভুক্ত নেই", evening: "সন্ধ্যা; সঠিক সময় নথিভুক্ত নেই", night: "রাত; সঠিক সময় নথিভুক্ত নেই", daily: "দৈনিক অ্যালার্ম: {times} · আজ নথিভুক্ত ডোজ: {taken}/{total}", noAlarm: "দৈনিক অ্যালার্ম সেট করা নেই", pills: "বাকি ট্যাবলেট: {count}", confirmDose: "{time}-এর ডোজ নিয়েছি", nextDose: "পরবর্তী ডোজ {time}", complete: "আজকের ডোজ নথিভুক্ত হয়েছে ✓", needSignIn: "রোগীর অ্যাকাউন্টে সাইন ইন করুন", noSchedule: "দৈনিক সময়সূচি নেই", scannerPrompt: "এটি কি সঠিক ওষুধ?", scan: "ওষুধ স্ক্যান করুন", emergency: "পরিচর্যাকারীকে কল করুন", emergencyNote: "এটি পরিচর্যাকারীকে কল করার অনুরোধ করে; জরুরি পরিষেবায় কল করে না।", imageEmpty: "ওষুধের ছবি পাওয়া যায়নি।", imageLoading: "শিক্ষামূলক ছবি খোঁজা হচ্ছে…", imageNote: "শুধু শিক্ষার জন্য; রোগ নির্ণয় বা চিকিৎসার পরামর্শ নয়।", previous: "← আগের", next: "পরবর্তী →", category: "ওষুধ"
+      }
+    };
+    let activeElderLanguage = "te";
+    function elderText(key, values = {}) {
+      const dictionary = elderLanguageText[activeElderLanguage] || elderLanguageText.te;
+      return (dictionary[key] || elderLanguageText.en[key] || key).replace(/\{(\w+)\}/g, (_, name) => values[name] ?? "");
+    }
+
+    function setElderLanguage(language) {
+      activeElderLanguage = elderLanguageText[language] ? language : "te";
+      try { localStorage.setItem("careloopElderLanguage", activeElderLanguage); } catch {}
+      document.documentElement.lang = activeElderLanguage;
+      const staticLabels = {
+        focusPreviousButton: elderText("previous"),
+        focusNextButton: elderText("next")
+      };
+      Object.entries(staticLabels).forEach(([id, value]) => {
+        const element = document.getElementById(id);
+        if (element) element.textContent = value;
+      });
+      const scannerTitle = document.querySelector("#focusScannerPanel > div:first-child p");
+      if (scannerTitle) scannerTitle.textContent = elderText("scannerPrompt");
+      const scannerButton = document.querySelector("#focusScannerPanel > div:first-child button span");
+      if (scannerButton) scannerButton.textContent = elderText("scan");
+      const panicButton = document.querySelector("#layout3ElderFocus main > div > button span");
+      if (panicButton) panicButton.textContent = elderText("emergency");
+      const safetyNote = document.querySelector("#layout3ElderFocus main > div > p");
+      if (safetyNote) safetyNote.textContent = elderText("emergencyNote");
+      const educationNote = document.querySelector("#focusMedicalImagePlaceholder")?.parentElement?.querySelector(":scope > span:last-child");
+      if (educationNote) educationNote.textContent = elderText("imageNote");
+      const imageLoadingText = document.querySelector("#focusMedicalImageLoading > span:last-child");
+      if (imageLoadingText) imageLoadingText.textContent = elderText("imageLoading");
+      if (patientsDB[activePatientKey]) renderElderFocusCard();
+    }
+
     function getTeluguTimeSlotLabel(slot = "") {
-      if (!slot || /^not specified/i.test(slot)) return "ప్రిస్క్రిప్షన్ సమయం నిర్ధారించాలి • Confirm prescription time";
-      if (/multiple times/i.test(slot)) return "అనేక సమయాలు • Multiple times";
-      if (slot.includes("Morning")) return "ఉదయం • Morning period; exact time not recorded";
-      if (slot.includes("Afternoon")) return "మధ్యాహ్నం • Afternoon period; exact time not recorded";
-      if (slot.includes("Evening")) return "సాయంత్రం • Evening period; exact time not recorded";
-      if (slot.includes("Night")) return "రాత్రి • Night period; exact time not recorded";
-      return "ప్రిస్క్రిప్షన్ సమయం నిర్ధారించాలి • Confirm prescription time";
+      if (!slot || /^not specified/i.test(slot)) return elderText("confirmTime");
+      if (/multiple times/i.test(slot)) return elderText("multiple");
+      if (slot.includes("Morning")) return elderText("morning");
+      if (slot.includes("Afternoon")) return elderText("afternoon");
+      if (slot.includes("Evening")) return elderText("evening");
+      if (slot.includes("Night")) return elderText("night");
+      return elderText("confirmTime");
     }
 
     const medicalImageCache = new Map();
@@ -1515,7 +1582,9 @@
       placeholder.classList.remove("hidden");
       loading.classList.add("hidden");
       attribution.classList.add("hidden");
-      document.getElementById("focusMedicalImagePlaceholderText").textContent = message;
+      document.getElementById("focusMedicalImagePlaceholderText").textContent = activeElderLanguage === "en"
+        ? message
+        : elderText("imageEmpty");
     }
 
     function displayMedicalImage(imageData, requestId) {
@@ -1651,15 +1720,15 @@
         document.getElementById("focusScannerPanel").classList.add("hidden");
         document.getElementById("focusParentName").textContent = patient.fullName;
         document.getElementById("focusStepBadge").textContent = "0 / 0";
-        document.getElementById("focusTimeSlot").textContent = "No scheduled medicines";
+        document.getElementById("focusTimeSlot").textContent = elderText("noScheduled");
         document.getElementById("focusReminderStatus").textContent = "";
         document.getElementById("focusPillsLeft").textContent = "0";
-        document.getElementById("focusCategoryPill").textContent = "Please ask your care guide to add your medicine.";
-        document.getElementById("focusMedName").textContent = "No medicines scheduled";
-        document.getElementById("focusMedTelugu").textContent = "Your care guide can add your medicine schedule.";
+        document.getElementById("focusCategoryPill").textContent = elderText("askGuide");
+        document.getElementById("focusMedName").textContent = elderText("noMedicines");
+        document.getElementById("focusMedTelugu").textContent = elderText("guideSchedule");
         document.getElementById("focusDotsContainer").replaceChildren();
         document.getElementById("focusConfirmBtn").disabled = true;
-        document.getElementById("focusConfirmBtnText").textContent = "No medicine scheduled";
+        document.getElementById("focusConfirmBtnText").textContent = elderText("noDose");
         return;
       }
       document.getElementById("focusScannerPanel").classList.remove("hidden");
@@ -1679,12 +1748,14 @@
       document.getElementById("focusStepBadge").textContent = `${focusMedIndex + 1} / ${meds.length}`;
       document.getElementById("focusTimeSlot").textContent = getTeluguTimeSlotLabel(med.timeSlot);
       document.getElementById("focusReminderStatus").textContent = progress.times.length
-        ? `రోజువారీ అలారం • Daily alarm: ${progress.times.join(", ")} • Today's doses recorded: ${progress.takenTimes.size}/${progress.times.length}`
-        : "రోజువారీ అలారం సెట్ చేయలేదు • No daily alarm set";
-      document.getElementById("focusPillsLeft").textContent = `${med.remainingTablets} బిళ్ళలు`;
+        ? elderText("daily", { times: progress.times.join(", "), taken: progress.takenTimes.size, total: progress.times.length })
+        : elderText("noAlarm");
+      document.getElementById("focusPillsLeft").textContent = elderText("pills", { count: med.remainingTablets });
       document.getElementById("focusCategoryPill").textContent = getTeluguCategoryLabel(med.category);
       document.getElementById("focusMedName").textContent = med.name.split("(")[0].trim();
-      document.getElementById("focusMedTelugu").textContent = med.teluguNote;
+      document.getElementById("focusMedTelugu").textContent = activeElderLanguage === "te"
+        ? med.teluguNote
+        : (med.englishNote || med.teluguNote);
       loadMedicalTopicImage(med);
 
       // Update Confirm Button State
@@ -1697,21 +1768,21 @@
         : "No scheduled dose is currently due for confirmation");
       if (!progress.times.length) {
         confirmBtn.className = "w-full bg-secondary/60 text-darkgreen border-2 border-secondary font-extrabold text-xl sm:text-2xl py-5 px-6 rounded-2xl transition flex items-center justify-center gap-3 min-h-[68px] cursor-not-allowed";
-        confirmText.textContent = "No daily schedule";
+        confirmText.textContent = elderText("noSchedule");
       } else if (progress.complete) {
         confirmBtn.className = "w-full bg-sage text-darkgreen border-2 border-primary font-extrabold text-xl sm:text-2xl py-5 px-6 rounded-2xl transition flex items-center justify-center gap-3 min-h-[68px]";
-        confirmText.textContent = "Today's doses recorded ✓";
+        confirmText.textContent = elderText("complete");
       } else if (!progress.dueTimes.length) {
         confirmBtn.className = "w-full bg-secondary/60 text-darkgreen border-2 border-secondary font-extrabold text-xl sm:text-2xl py-5 px-6 rounded-2xl transition flex items-center justify-center gap-3 min-h-[68px] cursor-not-allowed";
         confirmText.textContent = progress.upcomingTimes.length
-          ? `Next dose ${progress.upcomingTimes[0]}`
-          : "Today's doses recorded";
+          ? elderText("nextDose", { time: progress.upcomingTimes[0] })
+          : elderText("complete");
       } else if (!window.CareLoop?.canRecordDose(patient.id)) {
         confirmBtn.className = "w-full bg-secondary/60 text-darkgreen border-2 border-secondary font-extrabold text-xl sm:text-2xl py-5 px-6 rounded-2xl transition flex items-center justify-center gap-3 min-h-[68px] cursor-not-allowed";
-        confirmText.textContent = "Patient sign-in required";
+        confirmText.textContent = elderText("needSignIn");
       } else {
         confirmBtn.className = "w-full bg-primary hover:bg-hovergreen text-pure font-extrabold text-xl sm:text-2xl py-5 px-6 rounded-2xl shadow-soft transition active:scale-95 flex items-center justify-center gap-3 min-h-[68px]";
-        confirmText.textContent = `I took the ${progress.dueTimes[0]} dose`;
+        confirmText.textContent = elderText("confirmDose", { time: progress.dueTimes[0] });
       }
       confirmBtn.classList.toggle("opacity-70", confirmBtn.disabled);
 

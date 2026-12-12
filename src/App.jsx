@@ -624,12 +624,17 @@ export default function App() {
   function changeUiLanguage(language) {
     setUiLanguage(language);
     document.documentElement.lang = language;
+    window.CareLoop?.setLanguage?.(language);
     try {
       localStorage.setItem("careloopElderLanguage", language);
     } catch {
       // Language remains selected for this page view if storage is unavailable.
     }
   }
+
+  useEffect(() => {
+    window.CareLoop?.setLanguage?.(uiLanguage);
+  }, [uiLanguage]);
 
   useEffect(() => {
     if (session?.role === "patient") {
