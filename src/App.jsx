@@ -115,8 +115,7 @@ function AlarmSettingsDialog({
   onClose,
   message,
   messageIsError,
-  audioSupported,
-  installMessage
+  audioSupported
 }) {
   return (
     <div className="fixed inset-0 z-[90] flex items-center justify-center bg-darkgreen/70 p-3 sm:p-6" role="presentation">
@@ -185,7 +184,6 @@ function AlarmSettingsDialog({
         {message && <p role={messageIsError ? "alert" : "status"} className={`mt-4 rounded-xl px-3 py-2.5 text-sm font-bold ${messageIsError ? "bg-red-50 text-emergency" : "bg-sage text-primary"}`}>{message}</p>}
         <p className="mt-4 text-xs leading-relaxed text-darkgreen/65">The selected tone and preferences save to this patient profile. Browser or operating-system settings may override sound and vibration, especially in the background.</p>
         <p className="mt-2 text-xs leading-relaxed text-darkgreen/65">For iPhone/iPad, use Safari Share → Add to Home Screen. On Android Chrome, use the browser menu → Install app. Installation and push require HTTPS.</p>
-        {installMessage && <p className="mt-2 text-xs font-bold text-primary" role="status">{installMessage}</p>}
       </section>
     </div>
   );
@@ -624,8 +622,6 @@ export default function App() {
   const [alarmError, setAlarmError] = useState("");
   const [alarmTestActive, setAlarmTestActive] = useState(false);
   const [audioReady, setAudioReady] = useState(false);
-  const [installPrompt, setInstallPrompt] = useState(null);
-  const [installMessage, setInstallMessage] = useState("");
   const firedOccurrencesRef = useRef(new Set());
   const localSnoozesRef = useRef([]);
   const audioContextRef = useRef(null);
@@ -649,23 +645,6 @@ export default function App() {
       console.error("[CareLoop] Service worker registration failed:", error?.name || "Error");
     });
     return undefined;
-  }, []);
-
-  useEffect(() => {
-    function handleInstallPrompt(event) {
-      event.preventDefault();
-      setInstallPrompt(event);
-    }
-    function handleInstalled() {
-      setInstallPrompt(null);
-      setInstallMessage("CareLoop has been installed on this device.");
-    }
-    window.addEventListener("beforeinstallprompt", handleInstallPrompt);
-    window.addEventListener("appinstalled", handleInstalled);
-    return () => {
-      window.removeEventListener("beforeinstallprompt", handleInstallPrompt);
-      window.removeEventListener("appinstalled", handleInstalled);
-    };
   }, []);
 
   useEffect(() => {
@@ -1692,23 +1671,6 @@ export default function App() {
     }
   }
 
-  async function installCareLoop() {
-    if (!installPrompt) {
-      setInstallMessage(/iPhone|iPad|iPod/i.test(navigator.userAgent)
-        ? "In Safari, tap Share, then Add to Home Screen."
-        : "Open your browser menu and choose Install app or Add to Home Screen.");
-      return;
-    }
-    try {
-      await installPrompt.prompt();
-      const result = await installPrompt.userChoice;
-      setInstallMessage(result.outcome === "accepted" ? "CareLoop is being installed." : "Installation was not completed.");
-      setInstallPrompt(null);
-    } catch (error) {
-      setInstallMessage(`Could not start installation: ${getErrorMessage(error)}`);
-    }
-  }
-
   async function enablePatientReminders() {
     unlockAlarmAudio();
     setPushBusy(true);
@@ -1825,6 +1787,11 @@ export default function App() {
     window.CareLoop.selectPatient(addedPatient.id);
   }
 
+  function closeOptionsMenu(event) {
+    const menu = event.currentTarget.closest("details");
+    if (menu) menu.open = false;
+  }
+
   return (
     <div className="app-shell">
       {!authReady || loadingWorkspace ? (
@@ -1847,31 +1814,37 @@ export default function App() {
               {session.role === "guide" ? `${patientCount} patient profiles` : "Elder care view"}
             </p>
           </div>
-          <div className="flex items-center gap-2">
-            {session.role === "guide" && (
-              <button type="button" onClick={() => setShowAddPatient(true)} className="rounded-xl bg-primary hover:bg-hovergreen text-pure px-4 py-2.5 text-sm font-extrabold">
-                + Add patient
-              </button>
-            )}
-            {session.role === "patient" && (
-              <>
-                <button type="button" onClick={enablePatientReminders} disabled={pushBusy} className="rounded-xl bg-primary hover:bg-hovergreen text-pure px-4 py-2.5 text-sm font-extrabold disabled:opacity-60">
-                  {pushBusy ? "Working..." : "Enable medication alarms"}
+          <div className="relative">
+            <details className="session-options">
+              <summary aria-label="Open options menu" className="flex min-h-12 cursor-pointer list-none items-center gap-2 rounded-xl border-2 border-primary bg-pure px-4 py-2.5 font-extrabold text-darkgreen hover:bg-sage">
+                <svg aria-hidden="true" className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+                  <path d="M4 6h16M4 12h16M4 18h16" />
+                </svg>
+                Options
+              </summary>
+              <div className="session-options-panel absolute right-0 top-full z-[70] mt-2 flex w-72 max-w-[calc(100vw-1.5rem)] flex-col gap-2 rounded-2xl border border-secondary/60 bg-pure p-3 shadow-xl">
+                {session.role === "guide" ? (
+                  <button type="button" onClick={(event) => { closeOptionsMenu(event); setShowAddPatient(true); }} className="session-option-button bg-primary text-pure hover:bg-hovergreen">
+                    + Add patient
+                  </button>
+                ) : (
+                  <>
+                    <button type="button" onClick={(event) => { closeOptionsMenu(event); enablePatientReminders(); }} disabled={pushBusy} className="session-option-button bg-primary text-pure hover:bg-hovergreen disabled:opacity-60">
+                      {pushBusy ? "Working..." : "Enable medication alarms"}
+                    </button>
+                    <button type="button" onClick={(event) => { closeOptionsMenu(event); sendPatientPushTest(); }} disabled={pushBusy} className="session-option-button border border-primary text-darkgreen hover:bg-sage disabled:opacity-60">
+                      Send test notification
+                    </button>
+                    <button type="button" onClick={(event) => { closeOptionsMenu(event); setAlarmSettingsOpen((open) => !open); }} className="session-option-button border border-primary text-darkgreen hover:bg-sage">
+                      Alarm settings
+                    </button>
+                  </>
+                )}
+                <button type="button" onClick={(event) => { closeOptionsMenu(event); logout(); }} className="session-option-button border-2 border-primary text-darkgreen hover:bg-sage">
+                  Sign out
                 </button>
-                <button type="button" onClick={sendPatientPushTest} disabled={pushBusy} className="rounded-xl border border-primary px-3 py-2.5 text-xs font-extrabold text-darkgreen disabled:opacity-60">
-                  Send test notification
-                </button>
-                <button type="button" onClick={() => setAlarmSettingsOpen((open) => !open)} className="rounded-xl border border-primary px-3 py-2.5 text-xs font-extrabold text-darkgreen">
-                  Alarm settings
-                </button>
-                <button type="button" onClick={installCareLoop} className="rounded-xl border border-secondary px-3 py-2.5 text-xs font-extrabold text-darkgreen">
-                  {installPrompt ? "Install CareLoop" : "Install help"}
-                </button>
-              </>
-            )}
-            <button type="button" onClick={logout} className="rounded-xl border-2 border-primary hover:bg-sage text-darkgreen px-4 py-2.5 text-sm font-bold">
-              Sign out
-            </button>
+              </div>
+            </details>
           </div>
           {session.role === "patient" && (pushMessage || pushError) && (
             <p className={`w-full text-xs font-bold ${pushError ? "text-emergency" : "text-primary"}`} role={pushError ? "alert" : "status"}>
@@ -1960,7 +1933,6 @@ export default function App() {
           message={alarmSettingsSaveState}
           messageIsError={alarmSettingsSaveError}
           audioSupported={Boolean(window.AudioContext || window.webkitAudioContext)}
-          installMessage={installMessage}
         />
       )}
       {session?.role === "patient" && (

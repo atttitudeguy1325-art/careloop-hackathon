@@ -579,20 +579,31 @@
 
     <!-- Minimal Distraction-Free Top Bar -->
     <header class="bg-cream border-b border-secondary/40 px-4 py-3.5 sticky top-0 z-30">
-      <div class="max-w-lg mx-auto flex items-center justify-between gap-2">
-        <button
-          onclick="closeElderFocusLayout()"
-          class="bg-pure hover:bg-sage text-darkgreen border-2 border-primary font-extrabold px-3.5 py-2.5 rounded-xl text-xs sm:text-sm transition flex items-center gap-1.5 min-h-[44px]"
-        >
-          <span>← వెనుకకు</span>
-        </button>
-
-        <button
-          onclick="toggleTextSize()"
-          class="bg-sage text-darkgreen border border-secondary/60 font-bold px-3 py-2 rounded-xl text-xs sm:text-sm min-h-[44px]"
-        >
-          అక్షరాలు: <span id="elderTextSizeLabel">Normal</span>
-        </button>
+      <div class="max-w-lg mx-auto flex w-full items-center justify-end">
+        <details class="elder-options">
+          <summary aria-label="Elder view options" class="bg-pure hover:bg-sage text-darkgreen border-2 border-primary font-extrabold px-3.5 py-2.5 rounded-xl text-sm transition flex items-center gap-2 min-h-[48px] cursor-pointer">
+            <svg aria-hidden="true" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+              <path d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+            <span>ఎంపికలు • Options</span>
+          </summary>
+          <div class="elder-options-panel absolute right-4 z-40 mt-2 w-64 rounded-2xl border border-secondary/60 bg-pure p-3 shadow-xl">
+            <button
+              type="button"
+              onclick="toggleTextSize(); this.closest('details').open = false"
+              class="w-full rounded-xl bg-sage text-darkgreen border border-secondary/60 font-bold px-3 py-3 text-left text-sm min-h-[48px]"
+            >
+              అక్షరాలు: <span id="elderTextSizeLabel">Normal</span>
+            </button>
+            <button
+              type="button"
+              onclick="closeElderFocusLayout(); this.closest('details').open = false"
+              class="elder-options-back mt-2 w-full rounded-xl border border-primary px-3 py-3 text-left text-sm font-bold text-darkgreen min-h-[48px]"
+            >
+              ← వెనుకకు • Back
+            </button>
+          </div>
+        </details>
       </div>
     </header>
 

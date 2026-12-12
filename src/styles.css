@@ -29,7 +29,8 @@ body {
 
 button:focus-visible,
 select:focus-visible,
-input:focus-visible {
+input:focus-visible,
+summary:focus-visible {
   outline: 3px solid #39765b;
   outline-offset: 2px;
 }
@@ -46,8 +47,40 @@ input:focus-visible {
   display: flex !important;
 }
 
-.legacy-workspace.patient-session #layout3ElderFocus > header button:first-child {
+.legacy-workspace.patient-session #layout3ElderFocus .elder-options-back {
   display: none;
+}
+
+.session-options > summary,
+.elder-options > summary {
+  list-style: none;
+}
+
+.session-options > summary::-webkit-details-marker,
+.elder-options > summary::-webkit-details-marker {
+  display: none;
+}
+
+.session-option-button {
+  display: flex;
+  min-height: 48px;
+  width: 100%;
+  align-items: center;
+  justify-content: flex-start;
+  border-radius: 0.75rem;
+  padding: 0.75rem 1rem;
+  text-align: left;
+  font-size: 0.875rem;
+  font-weight: 800;
+}
+
+.elder-options {
+  position: relative;
+}
+
+.elder-options-panel {
+  right: 0;
+  max-width: calc(100vw - 1.5rem);
 }
 
 @media (max-width: 640px) {
@@ -57,26 +90,12 @@ input:focus-visible {
   }
 
   .patient-session-toolbar > div:first-child {
-    flex: 1 1 100%;
+    flex: 1 1 auto;
   }
 
-  .patient-session-toolbar > div:nth-child(2) {
-    display: grid;
-    width: 100%;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.5rem;
-  }
-
-  .patient-session-toolbar > div:nth-child(2) button {
-    min-width: 0;
+  .patient-session-toolbar .session-options > summary {
     min-height: 48px;
-    padding: 0.625rem 0.5rem;
-    line-height: 1.25;
-  }
-
-  .patient-session-toolbar > div:nth-child(2) button:first-child,
-  .patient-session-toolbar > div:nth-child(2) button:last-child {
-    grid-column: 1 / -1;
+    padding-inline: 0.75rem;
   }
 
   .legacy-workspace.patient-session #layout3ElderFocus > header {
