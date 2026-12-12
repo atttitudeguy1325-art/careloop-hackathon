@@ -47,17 +47,11 @@ summary:focus-visible {
   display: flex !important;
 }
 
-.legacy-workspace.patient-session #layout3ElderFocus .elder-options-back {
-  display: none;
-}
-
-.session-options > summary,
-.elder-options > summary {
+.session-options > summary {
   list-style: none;
 }
 
-.session-options > summary::-webkit-details-marker,
-.elder-options > summary::-webkit-details-marker {
+.session-options > summary::-webkit-details-marker {
   display: none;
 }
 
@@ -74,15 +68,6 @@ summary:focus-visible {
   font-weight: 800;
 }
 
-.elder-options {
-  position: relative;
-}
-
-.elder-options-panel {
-  right: 0;
-  max-width: calc(100vw - 1.5rem);
-}
-
 @media (max-width: 640px) {
   .patient-session-toolbar {
     gap: 0.625rem;
@@ -96,10 +81,6 @@ summary:focus-visible {
   .patient-session-toolbar .session-options > summary {
     min-height: 48px;
     padding-inline: 0.75rem;
-  }
-
-  .legacy-workspace.patient-session #layout3ElderFocus > header {
-    padding: 0.625rem 0.75rem;
   }
 
   .legacy-workspace.patient-session #layout3ElderFocus > main {

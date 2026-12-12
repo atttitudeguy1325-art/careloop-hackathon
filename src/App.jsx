@@ -613,6 +613,23 @@ export default function App() {
   const [pushBusy, setPushBusy] = useState(false);
   const [pushMessage, setPushMessage] = useState("");
   const [pushError, setPushError] = useState("");
+  const [uiLanguage, setUiLanguage] = useState(() => {
+    try {
+      return localStorage.getItem("careloopElderLanguage") || "te";
+    } catch {
+      return "te";
+    }
+  });
+
+  function changeUiLanguage(language) {
+    setUiLanguage(language);
+    document.documentElement.lang = language;
+    try {
+      localStorage.setItem("careloopElderLanguage", language);
+    } catch {
+      // Language remains selected for this page view if storage is unavailable.
+    }
+  }
 
   useEffect(() => {
     if (session?.role === "patient") {
@@ -1852,6 +1869,17 @@ export default function App() {
                 Options
               </summary>
               <div className="session-options-panel absolute right-0 top-full z-[70] mt-2 flex w-72 max-w-[calc(100vw-1.5rem)] flex-col gap-2 rounded-2xl border border-secondary/60 bg-pure p-3 shadow-xl">
+                <label htmlFor="navLanguageSelect" className="px-1 text-sm font-extrabold text-darkgreen">Language</label>
+                <select id="navLanguageSelect" value={uiLanguage} onChange={(event) => changeUiLanguage(event.target.value)} className="min-h-12 w-full rounded-xl border border-secondary/60 bg-pure px-3 py-2 font-bold text-darkgreen">
+                  <option value="te">Telugu (తెలుగు)</option>
+                  <option value="en">English</option>
+                  <option value="hi">Hindi (हिन्दी)</option>
+                  <option value="ta">Tamil (தமிழ்)</option>
+                  <option value="kn">Kannada (ಕನ್ನಡ)</option>
+                  <option value="ml">Malayalam (മലയാളം)</option>
+                  <option value="mr">Marathi (मराठी)</option>
+                  <option value="bn">Bengali (বাংলা)</option>
+                </select>
                 {session.role === "guide" ? (
                   <button type="button" onClick={(event) => { closeOptionsMenu(event); setShowAddPatient(true); }} className="session-option-button bg-primary text-pure hover:bg-hovergreen">
                     + Add patient

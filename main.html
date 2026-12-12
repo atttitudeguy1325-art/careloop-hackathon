@@ -577,47 +577,6 @@
   <!-- ========================================================================= -->
   <div id="layout3ElderFocus" class="hidden min-h-screen bg-cream flex flex-col">
 
-    <!-- Minimal Distraction-Free Top Bar -->
-    <header class="bg-cream border-b border-secondary/40 px-4 py-3.5 sticky top-0 z-30">
-      <div class="max-w-lg mx-auto flex w-full items-center justify-end">
-        <details class="elder-options">
-          <summary aria-label="Elder view options" class="bg-pure hover:bg-sage text-darkgreen border-2 border-primary font-extrabold px-3.5 py-2.5 rounded-xl text-sm transition flex items-center gap-2 min-h-[48px] cursor-pointer">
-            <svg aria-hidden="true" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
-              <path d="M4 6h16M4 12h16M4 18h16" />
-            </svg>
-            <span class="sr-only">Elder view menu</span>
-          </summary>
-          <div class="elder-options-panel absolute right-4 z-40 mt-2 w-64 rounded-2xl border border-secondary/60 bg-pure p-3 shadow-xl">
-            <label for="elderLanguageSelect" class="mb-1 block px-1 text-sm font-bold text-darkgreen">Language</label>
-            <select id="elderLanguageSelect" aria-label="Change language" onchange="setElderLanguage(this.value)" class="w-full rounded-xl border border-secondary/60 bg-pure px-3 py-3 text-sm font-bold text-darkgreen min-h-[48px]">
-              <option value="te">?????? (Telugu)</option>
-              <option value="en">English</option>
-              <option value="hi">?????? (Hindi)</option>
-              <option value="ta">????? (Tamil)</option>
-              <option value="kn">????? (Kannada)</option>
-              <option value="ml">?????? (Malayalam)</option>
-              <option value="mr">????? (Marathi)</option>
-              <option value="bn">????? (Bengali)</option>
-            </select>
-            <button
-              type="button"
-              onclick="toggleTextSize(); this.closest('details').open = false"
-              class="w-full rounded-xl bg-sage text-darkgreen border border-secondary/60 font-bold px-3 py-3 text-left text-sm min-h-[48px]"
-            >
-              అక్షరాలు: <span id="elderTextSizeLabel">Normal</span>
-            </button>
-            <button
-              type="button"
-              onclick="closeElderFocusLayout(); this.closest('details').open = false"
-              class="elder-options-back mt-2 w-full rounded-xl border border-primary px-3 py-3 text-left text-sm font-bold text-darkgreen min-h-[48px]"
-            >
-              ← వెనుకకు • Back
-            </button>
-          </div>
-        </details>
-      </div>
-    </header>
-
     <!-- Single-Column Centered Focus Card Container -->
     <main class="flex-1 px-4 py-6 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:py-8 flex flex-col justify-center">
       <div class="max-w-lg w-full mx-auto space-y-5">
@@ -1224,15 +1183,6 @@
       if (label2) label2.textContent = isLarge ? "Large" : "Normal";
     }
 
-    function setElderLanguage(language) {
-      const supported = ["te", "en", "hi", "ta", "kn", "ml", "mr", "bn"];
-      const selected = supported.includes(language) ? language : "te";
-      localStorage.setItem("careloopElderLanguage", selected);
-      document.documentElement.lang = selected;
-      const select = document.getElementById("elderLanguageSelect");
-      if (select) select.value = selected;
-    }
-
     function selectParent(key) {
       if (!patientsDB[key]) return;
       if (key !== activePatientKey) notifyErQrPayload(null);
@@ -1523,7 +1473,6 @@
     }
 
     function openElderFocusLayout(medIndex = 0) {
-      setElderLanguage(localStorage.getItem("careloopElderLanguage") || "te");
       if (!patientsDB[activePatientKey]) return;
       focusMedIndex = typeof medIndex === "number" ? medIndex : 0;
       document.getElementById("layout4Workspace").classList.add("hidden");
