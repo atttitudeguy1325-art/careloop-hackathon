@@ -1,3 +1,6 @@
+import { AnimatePresence, m } from "motion/react";
+import { MotionDialog, MotionDisclosure, MotionFeedback, ProgressSpinner } from "./MotionPrimitives";
+
 export default function EmergencyStatusPanel({
   emergency,
   loading,
@@ -9,26 +12,21 @@ export default function EmergencyStatusPanel({
   const call = emergency?.caretakerCall;
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-darkgreen/70 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
-      role="presentation"
+    <MotionDialog
+      className="fixed inset-0 z-50 bg-darkgreen/70 backdrop-blur-sm flex items-center justify-center p-4 overflow-hidden"
+      panelClassName="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-3xl bg-cream border-2 border-emergency shadow-soft p-5 sm:p-7 space-y-4 my-auto"
+      panelProps={{ role: "dialog", "aria-modal": "true", "aria-labelledby": "emergency-status-heading" }}
     >
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="emergency-status-heading"
-        className="w-full max-w-xl rounded-3xl bg-cream border-2 border-emergency shadow-soft p-5 sm:p-7 space-y-4 my-auto"
-      >
         <div className="flex items-start justify-between gap-3">
           <div>
             <span className="inline-block rounded-full bg-emergency text-pure text-xs font-extrabold uppercase tracking-wider px-3 py-1">
               Caretaker call
             </span>
             <h2 id="emergency-status-heading" className="text-2xl font-extrabold text-darkgreen mt-2">
-              {loading ? "Calling caretaker..." : `Call request ${emergency?.id || ""}`}
+              {loading ? "Sending call request..." : "Call request status"}
             </h2>
             <p className="text-xs text-darkgreen/75 mt-0.5">
-              A real call requires Twilio server credentials; otherwise this request is simulated. No ambulance is booked.
+              This requests a caretaker call. It does not dispatch emergency services or book an ambulance.
             </p>
           </div>
           {!loading && (
@@ -43,31 +41,36 @@ export default function EmergencyStatusPanel({
           )}
         </div>
 
-        {error && (
-          <div role="alert" className="rounded-2xl bg-red-50 border border-emergency p-4 text-sm font-bold text-emergency">
-            {error}
-          </div>
-        )}
+        <AnimatePresence initial={false}>
+          {error && (
+            <MotionFeedback key="emergency-error" role="alert" className="rounded-2xl bg-red-50 border border-emergency p-4 text-sm font-bold text-emergency">
+              {error}
+            </MotionFeedback>
+          )}
+        </AnimatePresence>
 
-        {loading && (
-          <div className="rounded-2xl bg-pure border border-secondary/50 p-4 text-sm font-bold text-darkgreen" role="status">
-            Submitting the alert and requesting a caretaker call...
-          </div>
-        )}
+        <AnimatePresence initial={false}>
+          {loading && (
+            <MotionFeedback key="emergency-loading" className="flex items-center gap-2 rounded-2xl bg-pure border border-secondary/50 p-4 text-sm font-bold text-darkgreen" role="status" aria-busy="true">
+              <ProgressSpinner />
+              Submitting the alert and requesting a caretaker call...
+            </MotionFeedback>
+          )}
+        </AnimatePresence>
 
         {emergency && (
-          <div className="space-y-3">
-            <div className="rounded-2xl bg-pure border border-secondary/50 p-4 flex items-center justify-between gap-3">
-              <div>
+          <m.section
+            layout
+            className="rounded-2xl bg-pure border border-secondary/50 p-4 space-y-3"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
                 <p className="text-xs font-extrabold uppercase tracking-wider text-primary">Call alert</p>
                 <p className="text-sm font-extrabold text-darkgreen mt-0.5">
                   Created for {emergency.patientName}
                 </p>
                 <p className="text-xs text-darkgreen/75 mt-0.5">
-                  Location:{" "}
-                  {emergency.location?.authorized
-                    ? `${emergency.location.latitude.toFixed(5)}, ${emergency.location.longitude.toFixed(5)}`
-                    : "Not shared"}
+                  Location {emergency.location?.authorized ? "shared" : "not shared"}
                 </p>
               </div>
               <span className="rounded-xl bg-sage text-primary text-xs font-extrabold px-2.5 py-1 shrink-0">
@@ -75,16 +78,14 @@ export default function EmergencyStatusPanel({
               </span>
             </div>
 
-            <div className="rounded-2xl bg-pure border border-secondary/50 p-4 space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-xs font-extrabold uppercase tracking-wider text-darkgreen">
-                  Caretaker voice call
-                </p>
+            <div className="border-t border-secondary/50 pt-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-extrabold uppercase tracking-wider text-darkgreen">Caretaker call</p>
                 <span className="rounded-xl bg-cream border border-secondary/60 text-darkgreen text-xs font-extrabold px-2.5 py-1">
                   {call?.status || "INITIATED"}
                 </span>
               </div>
-              <p className="text-sm font-bold text-darkgreen">
+              <p className="mt-1 text-sm font-bold text-darkgreen">
                 {call?.caretakerName || "Caretaker"}{" "}
                 {call?.caretakerPhone ? `(${call.caretakerPhone})` : "(No phone recorded)"}
                 {call?.isMock && (
@@ -103,15 +104,21 @@ export default function EmergencyStatusPanel({
                 {call?.fallbackLanguageUsed ? " (fallback to English)" : ""}
               </p>
               {call?.error && (
-                <p className="text-xs font-bold text-emergency">{call.error}</p>
-              )}
-              {call?.notificationId && (
-                <p className="text-xs text-darkgreen/75">
-                  Caretaker notification created ({call.notificationId}).
-                </p>
+                <p className="mt-2 text-xs font-bold text-emergency">{call.error}</p>
               )}
             </div>
-          </div>
+
+            <MotionDisclosure summary="Call and location details">
+              <div className="mt-2 space-y-1 text-xs text-darkgreen/75">
+                <p>Request ID: {emergency.id}</p>
+                <p>Language: {call?.languageLabel || call?.languageUsed || "English"}{call?.fallbackLanguageUsed ? " (fallback to English)" : ""}</p>
+                {call?.notificationId && <p>Caretaker notification: {call.notificationId}</p>}
+                {emergency.location?.authorized && (
+                  <p>Coordinates: {emergency.location.latitude.toFixed(5)}, {emergency.location.longitude.toFixed(5)}</p>
+                )}
+              </div>
+            </MotionDisclosure>
+          </m.section>
         )}
 
         {!loading && (
@@ -125,7 +132,6 @@ export default function EmergencyStatusPanel({
             </button>
           </div>
         )}
-      </section>
-    </div>
+    </MotionDialog>
   );
 }

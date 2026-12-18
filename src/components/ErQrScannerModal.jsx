@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import jsQR from "jsqr";
+import { AnimatePresence, m } from "motion/react";
+import { MotionDialog, MotionDisclosure, MotionFeedback, ProgressSpinner } from "./MotionPrimitives";
 
 function splitItems(value) {
   if (!value || /^(none|none recorded|not recorded|no known allergies confirmed|allergy information not provided)$/i.test(value.trim())) return [];
@@ -233,64 +235,72 @@ export default function ErQrScannerModal({ onClose, demoPayload, autoDecode = fa
   const allergyInformationMissing = patient?.allergies === "Allergy information not provided";
 
   return (
-    <div
-      className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-[#26352C]/75 p-4 backdrop-blur-sm"
-      role="presentation"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) closeModal();
+    <MotionDialog
+      className="fixed inset-0 z-[70] flex items-center justify-center overflow-hidden bg-[#26352C]/75 p-4 backdrop-blur-sm"
+      overlayProps={{
+        onMouseDown: (event) => {
+          if (event.target === event.currentTarget) closeModal();
+        }
       }}
+      panelClassName="my-auto max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-[#8EAD91]/50 bg-[#FFF9EF] p-5 shadow-2xl sm:p-7"
+      panelProps={{ role: "dialog", "aria-modal": "true", "aria-labelledby": "er-qr-scanner-heading" }}
     >
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="er-qr-scanner-heading"
-        className="my-auto w-full max-w-2xl rounded-3xl border border-[#8EAD91]/50 bg-[#FFF9EF] p-5 shadow-2xl sm:p-7"
-      >
         <div className="mb-5 flex items-start justify-between gap-4">
           <div>
             <p className="text-xs font-extrabold uppercase tracking-wider text-[#39765B]">Health Vault</p>
             <h2 id="er-qr-scanner-heading" className="mt-1 text-2xl font-extrabold text-[#26352C]">Scan ER QR Pass</h2>
-            <p className="mt-1 text-sm text-[#26352C]/75">Scan with a rear camera, upload an image, or test with the active patient profile.</p>
+            <p className="mt-1 text-sm text-[#26352C]/75">Use your camera to view a responder’s emergency pass.</p>
           </div>
           <button type="button" onClick={closeModal} aria-label="Close scanner" className="rounded-xl px-3 py-2 font-extrabold text-[#26352C] hover:bg-[#EAF2E8]">
             ✕
           </button>
         </div>
 
-        <div className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
+        <div className="mb-4">
           <button
             type="button"
             onClick={startCamera}
             disabled={scanState === "starting" || scanState === "scanning"}
-            className="rounded-xl bg-[#39765B] px-4 py-3 text-sm font-extrabold text-white transition hover:bg-[#2D6049] disabled:opacity-60"
+            aria-busy={scanState === "starting" || scanState === "scanning"}
+            className="w-full rounded-xl bg-[#39765B] px-4 py-3 text-sm font-extrabold text-white transition hover:bg-[#2D6049] disabled:opacity-60"
           >
+            {(scanState === "starting" || scanState === "scanning") && <ProgressSpinner className="mr-2 align-[-.15em]" />}
             {scanState === "starting" ? "Starting camera…" : scanState === "scanning" ? "Camera scanning…" : "Use rear camera"}
           </button>
-          <label className="cursor-pointer rounded-xl border-2 border-[#39765B] bg-white px-4 py-3 text-center text-sm font-extrabold text-[#26352C] transition hover:bg-[#EAF2E8]">
-            Upload QR image
-            <input type="file" accept="image/*" onChange={handleImageUpload} className="sr-only" />
-          </label>
-          <button
-            type="button"
-            onClick={() => showDecodedPayload(demoPayload)}
-            disabled={!demoPayload}
-            className="rounded-xl border border-[#8EAD91] bg-[#EAF2E8] px-4 py-3 text-sm font-extrabold text-[#26352C] transition hover:bg-[#dce9d9] disabled:opacity-60"
-          >
-            Test Decode Active Patient QR
-          </button>
+          <MotionDisclosure className="mt-3" summary="Other scan options">
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+              <label className="cursor-pointer rounded-xl border-2 border-[#39765B] bg-white px-4 py-3 text-center text-sm font-extrabold text-[#26352C] transition hover:bg-[#EAF2E8]">
+                Upload QR image
+                <input type="file" accept="image/*" onChange={handleImageUpload} className="sr-only" />
+              </label>
+              <button
+                type="button"
+                onClick={() => showDecodedPayload(demoPayload)}
+                disabled={!demoPayload}
+                className="rounded-xl border border-[#8EAD91] bg-[#EAF2E8] px-4 py-3 text-sm font-extrabold text-[#26352C] transition hover:bg-[#dce9d9] disabled:opacity-60"
+              >
+                Test with active patient QR
+              </button>
+              {!demoPayload && <p className="text-xs leading-relaxed text-[#26352C]/70 sm:col-span-2">No active pass is available to test. Generate a pass from Medical QR tools first.</p>}
+            </div>
+          </MotionDisclosure>
         </div>
 
         <div className={`${scanState === "scanning" ? "mb-4" : "hidden"} overflow-hidden rounded-2xl border border-[#8EAD91] bg-[#26352C]`}>
           <video ref={videoRef} autoPlay muted playsInline className="max-h-72 w-full object-contain" aria-label="Live QR scanner camera view" />
         </div>
-        {scanState === "starting" && <p role="status" className="mb-4 text-sm font-semibold text-[#26352C]/75">Requesting camera access…</p>}
-        {scanState === "decoding" && (
-          <p role="status" className="mb-4 text-sm font-semibold text-[#26352C]/75">Decoding image…</p>
-        )}
-        {error && <p role="alert" className="mb-4 rounded-xl bg-[#FEE4E2] px-4 py-3 text-sm font-bold text-[#B42318]">{error}</p>}
+        <AnimatePresence initial={false}>
+          {scanState === "starting" && <MotionFeedback key="camera-starting" role="status" aria-busy="true" className="mb-4 flex items-center gap-2 text-sm font-semibold text-[#26352C]/75"><ProgressSpinner /> Requesting camera access…</MotionFeedback>}
+          {scanState === "decoding" && <MotionFeedback key="qr-decoding" role="status" aria-busy="true" className="mb-4 flex items-center gap-2 text-sm font-semibold text-[#26352C]/75"><ProgressSpinner /> Decoding image…</MotionFeedback>}
+          {error && <MotionFeedback key="qr-scan-error" role="alert" className="mb-4 rounded-xl bg-[#FEE4E2] px-4 py-3 text-sm font-bold text-[#B42318]">{error}</MotionFeedback>}
+        </AnimatePresence>
 
         {patient && (
-          <article className="rounded-2xl border border-[#8EAD91]/60 bg-white p-5 shadow-sm" aria-live="polite">
+          <m.article
+            layout
+            className="rounded-2xl border border-[#8EAD91]/60 bg-white p-5 shadow-sm"
+            aria-live="polite"
+          >
             <div className="mb-4 border-b border-[#EAF2E8] pb-4">
               <p className="text-xs font-extrabold uppercase tracking-wider text-[#39765B]">Emergency Responder Card</p>
               <h3 className="mt-1 text-2xl font-extrabold text-[#26352C]">{patient.patient}</h3>
@@ -336,11 +346,10 @@ export default function ErQrScannerModal({ onClose, demoPayload, autoDecode = fa
                 <p className="mt-1 text-center text-xs text-[#26352C]/65">No guide phone number was included in this pass.</p>
               </div>
             )}
-          </article>
+          </m.article>
         )}
 
         <canvas ref={frameCanvasRef} className="hidden" />
-      </section>
-    </div>
+    </MotionDialog>
   );
 }

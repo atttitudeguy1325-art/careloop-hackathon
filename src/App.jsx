@@ -1,9 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { AnimatePresence, LayoutGroup, LazyMotion, MotionConfig, animate, domLayout, m, useReducedMotion } from "motion/react";
 import { createPortal } from "react-dom";
 import legacyHtml from "../main.html?raw";
 import ErQrScannerModal from "./components/ErQrScannerModal";
 import EmergencyStatusPanel from "./components/EmergencyStatusPanel";
 import CareLoopLogo from "./components/CareLoopLogo";
+import LandingPage from "./components/LandingPage";
+import LanguageSelect from "./components/LanguageSelect";
+import { modalMotion, MotionDialog, MotionDisclosure, MotionFeedback, MotionPopover, MotionSuccessPulse, ProgressSpinner } from "./components/MotionPrimitives";
+import { localeForLanguage, normalizeLanguage, observeDocumentTranslations, translateText } from "./i18n/translations";
 import { QRCodeSVG } from "qrcode.react";
 import { isSupabaseConfigured, supabase } from "./supabase";
 import {
@@ -14,6 +19,14 @@ import {
 
 function getErrorMessage(error) {
   return error instanceof Error ? error.message : "Something went wrong. Please try again.";
+}
+
+function pulseSuccessElement(element) {
+  if (!element) return;
+  element.classList.remove("success-pulse");
+  void element.offsetWidth;
+  element.classList.add("success-pulse");
+  element.addEventListener("animationend", () => element.classList.remove("success-pulse"), { once: true });
 }
 
 async function parseApiResponse(response) {
@@ -123,14 +136,18 @@ function AlarmSettingsDialog({
   messageIsError,
   audioSupported
 }) {
+  const selectedTone = ALARM_TONES.find((tone) => tone.id === settings.tone) || ALARM_TONES[0];
+
   return (
-    <div className="fixed inset-0 z-[90] flex items-center justify-center bg-darkgreen/70 p-3 sm:p-6" role="presentation">
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="alarm-settings-title"
-        className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-3xl bg-pure p-5 shadow-2xl sm:p-7"
-      >
+    <MotionDialog
+      className="fixed inset-0 z-[90] flex items-center justify-center bg-darkgreen/70 p-3 sm:p-6"
+      panelClassName="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-3xl bg-pure p-5 shadow-2xl sm:p-7"
+      panelProps={{
+        role: "dialog",
+        "aria-modal": "true",
+        "aria-labelledby": "alarm-settings-title"
+      }}
+    >
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="text-sm font-extrabold uppercase tracking-wide text-primary">Personalize reminders</p>
@@ -140,58 +157,53 @@ function AlarmSettingsDialog({
         </div>
 
         <div className="mt-5">
-          <h3 className="font-extrabold text-darkgreen">Choose your default tone</h3>
-          <p className="mt-1 text-sm text-darkgreen/70">Select a tone and preview it before saving.</p>
-          <div className="mt-3 space-y-2">
-            {ALARM_TONES.map((tone) => (
-              <div key={tone.id} className={`flex items-center justify-between gap-3 rounded-2xl border p-3 ${settings.tone === tone.id ? "border-primary bg-sage" : "border-secondary/50"}`}>
-                <label className="flex min-w-0 flex-1 items-center gap-3">
-                  <input
-                    type="radio"
-                    name="alarm-tone"
-                    value={tone.id}
-                    checked={settings.tone === tone.id}
-                    onChange={() => onSettingsChange({ ...settings, tone: tone.id })}
-                    className="accent-primary"
-                  />
-                  <span className="min-w-0">
-                    <span className="block font-bold text-darkgreen">{tone.label}{settings.tone === tone.id ? " · Selected" : ""}</span>
-                    <span className="block text-xs text-darkgreen/70">{tone.description}</span>
-                  </span>
-                </label>
-                <button type="button" onClick={() => onPreview(tone.id)} disabled={!audioSupported} className="shrink-0 rounded-xl border border-primary px-3 py-2 text-sm font-bold text-darkgreen disabled:opacity-50">
-                  Preview
-                </button>
-              </div>
-            ))}
-          </div>
+          <label htmlFor="alarm-default-tone" className="block text-sm font-extrabold text-darkgreen">Default alarm tone</label>
+          <select
+            id="alarm-default-tone"
+            value={settings.tone}
+            onChange={(event) => onSettingsChange({ ...settings, tone: event.target.value })}
+            className="mt-2 w-full rounded-xl border border-secondary/60 bg-pure px-4 py-3 font-bold text-darkgreen"
+          >
+            {ALARM_TONES.map((tone) => <option key={tone.id} value={tone.id}>{tone.label}</option>)}
+          </select>
+          <p className="mt-2 text-xs text-darkgreen/70">{selectedTone.description}</p>
+          <button type="button" onClick={() => onPreview(settings.tone)} disabled={!audioSupported} className="mt-3 rounded-xl border border-primary px-4 py-2.5 text-sm font-bold text-darkgreen disabled:opacity-50">
+            Preview selected tone
+          </button>
         </div>
 
-        <div className="mt-5 grid gap-4 rounded-2xl bg-cream p-4">
-          <label className="flex items-center gap-3 text-sm font-bold text-darkgreen">
-            <input type="checkbox" checked={settings.soundEnabled} onChange={(event) => onSettingsChange({ ...settings, soundEnabled: event.target.checked })} className="accent-primary" />
-            Alarm sound enabled
-          </label>
-          <label className="flex items-center gap-3 text-sm font-bold text-darkgreen">
-            <input type="checkbox" checked={settings.vibrationEnabled} onChange={(event) => onSettingsChange({ ...settings, vibrationEnabled: event.target.checked })} className="accent-primary" />
-            Vibration enabled where supported
-          </label>
-          <label className="flex items-center gap-3 text-sm font-bold text-darkgreen">
-            Volume
-            <input type="range" min="0" max="1" step="0.05" value={settings.volume} onChange={(event) => onSettingsChange({ ...settings, volume: Number(event.target.value) })} aria-label="Alarm volume" className="w-full accent-primary" />
-          </label>
-        </div>
+        <MotionDisclosure className="mt-5" summary="Sound, vibration and volume">
+          <div className="mt-3 grid gap-4 rounded-2xl bg-cream p-4">
+            <label className="flex items-center gap-3 text-sm font-bold text-darkgreen">
+              <input type="checkbox" checked={settings.soundEnabled} onChange={(event) => onSettingsChange({ ...settings, soundEnabled: event.target.checked })} className="accent-primary" />
+              Alarm sound enabled
+            </label>
+            <label className="flex items-center gap-3 text-sm font-bold text-darkgreen">
+              <input type="checkbox" checked={settings.vibrationEnabled} onChange={(event) => onSettingsChange({ ...settings, vibrationEnabled: event.target.checked })} className="accent-primary" />
+              Vibration enabled where supported
+            </label>
+            <label className="flex items-center gap-3 text-sm font-bold text-darkgreen">
+              Volume
+              <input type="range" min="0" max="1" step="0.05" value={settings.volume} onChange={(event) => onSettingsChange({ ...settings, volume: Number(event.target.value) })} aria-label="Alarm volume" className="w-full accent-primary" />
+            </label>
+          </div>
+        </MotionDisclosure>
 
         <div className="mt-5 flex flex-wrap items-center gap-3">
-          <button type="button" onClick={onTest} className="rounded-xl bg-primary px-4 py-3 font-extrabold text-pure">Test alarm</button>
+          <button type="button" onClick={onTest} className="rounded-xl bg-primary px-4 py-3 font-extrabold text-pure">Test current alarm</button>
           {!audioSupported && <p className="text-sm text-darkgreen/70">This browser does not support Web Audio. Push notification sounds are controlled by your device.</p>}
-          {audioSupported && <p className="text-sm text-darkgreen/70">Preview or test once to allow audio playback. Volume applies to in-app alarms.</p>}
+          {audioSupported && <p className="text-sm text-darkgreen/70">Volume applies to in-app alarms.</p>}
         </div>
-        {message && <p role={messageIsError ? "alert" : "status"} className={`mt-4 rounded-xl px-3 py-2.5 text-sm font-bold ${messageIsError ? "bg-red-50 text-emergency" : "bg-sage text-primary"}`}>{message}</p>}
-        <p className="mt-4 text-xs leading-relaxed text-darkgreen/65">The selected tone and preferences save to this patient profile. Browser or operating-system settings may override sound and vibration, especially in the background.</p>
-        <p className="mt-2 text-xs leading-relaxed text-darkgreen/65">For iPhone/iPad, use Safari Share → Add to Home Screen. On Android Chrome, use the browser menu → Install app. Installation and push require HTTPS.</p>
-      </section>
-    </div>
+        <AnimatePresence initial={false}>
+          {message && <MotionFeedback key="alarm-settings-message" role={messageIsError ? "alert" : "status"} className={`mt-4 rounded-xl px-3 py-2.5 text-sm font-bold ${messageIsError ? "bg-red-50 text-emergency" : "bg-sage text-primary"}`}>{message}</MotionFeedback>}
+        </AnimatePresence>
+        <MotionDisclosure className="mt-4" summary="Device setup and playback notes">
+          <div className="mt-2 space-y-2 text-xs leading-relaxed text-darkgreen/65">
+            <p>The selected tone and preferences save to this patient profile. Browser or operating-system settings may override sound and vibration, especially in the background.</p>
+            <p>For iPhone/iPad, use Safari Share → Add to Home Screen. On Android Chrome, use the browser menu → Install app. Installation and push require HTTPS.</p>
+          </div>
+        </MotionDisclosure>
+    </MotionDialog>
   );
 }
 
@@ -199,19 +211,21 @@ function MedicationAlarmDialog({ alarms, onAction, busy, error }) {
   if (!alarms.length) return null;
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-darkgreen/75 p-3 sm:p-6" role="presentation">
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="medication-alarm-title"
-        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl border-4 border-emergency bg-pure p-5 shadow-2xl sm:p-7"
-      >
+    <MotionDialog
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-darkgreen/75 p-3 sm:p-6"
+      panelClassName="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl border-4 border-emergency bg-pure p-5 shadow-2xl sm:p-7"
+      panelProps={{
+        role: "dialog",
+        "aria-modal": "true",
+        "aria-labelledby": "medication-alarm-title"
+      }}
+    >
         <p className="text-sm font-extrabold uppercase tracking-wide text-emergency">Medication alarm</p>
         <h2 id="medication-alarm-title" className="mt-1 text-2xl font-extrabold text-darkgreen">A dose is due</h2>
         <p className="mt-2 text-sm text-darkgreen/75">Acknowledge each reminder to stop the repeating alarm.</p>
-        <div className="mt-5 space-y-3">
+        <div className="mt-5 divide-y divide-secondary/70">
           {alarms.map((alarm) => (
-            <article key={alarm.key} className="rounded-2xl border border-secondary/70 bg-cream p-4">
+            <article key={alarm.key} className="py-4 first:pt-0">
               <h3 className="text-lg font-extrabold text-darkgreen">{alarm.medicationName}</h3>
               <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm text-darkgreen">
                 <dt className="font-bold">Dosage</dt><dd>{alarm.dosage || "As prescribed"}</dd>
@@ -221,26 +235,39 @@ function MedicationAlarmDialog({ alarms, onAction, busy, error }) {
               {alarm.isTest ? (
                 <button type="button" onClick={() => onAction(alarm, "dismiss-test")} className="mt-4 w-full rounded-xl border-2 border-primary px-4 py-3 font-extrabold text-darkgreen">Stop test alarm</button>
               ) : (
-                <div className="mt-4 grid grid-cols-2 gap-2">
-                  <button type="button" disabled={busy === alarm.key} onClick={() => onAction(alarm, "taken")} className="rounded-xl bg-primary px-3 py-3 font-extrabold text-pure disabled:opacity-60">
-                    {busy === alarm.key ? "Saving..." : "Taken"}
-                  </button>
-                  <button type="button" disabled={busy === alarm.key} onClick={() => onAction(alarm, "snooze", 5)} className="rounded-xl border-2 border-primary px-3 py-3 font-extrabold text-darkgreen disabled:opacity-60">Snooze 5 min</button>
-                  <button type="button" disabled={busy === alarm.key} onClick={() => onAction(alarm, "snooze", 10)} className="rounded-xl border border-secondary px-3 py-2.5 text-sm font-bold text-darkgreen disabled:opacity-60">Snooze 10 min</button>
-                  <button type="button" disabled={busy === alarm.key} onClick={() => onAction(alarm, "snooze", 15)} className="rounded-xl border border-secondary px-3 py-2.5 text-sm font-bold text-darkgreen disabled:opacity-60">Snooze 15 min</button>
-                  <button type="button" disabled={busy === alarm.key} onClick={() => onAction(alarm, "dismiss")} className="col-span-2 rounded-xl border border-emergency px-3 py-2.5 text-sm font-bold text-emergency disabled:opacity-60">Dismiss this reminder</button>
+                <div className="mt-4">
+                  <div className="grid grid-cols-2 gap-2">
+                    <button type="button" disabled={busy === alarm.key} onClick={() => onAction(alarm, "taken")} className="rounded-xl bg-primary px-3 py-3 font-extrabold text-pure disabled:opacity-60">
+                      {busy === alarm.key ? "Saving..." : "Taken"}
+                    </button>
+                    <button type="button" disabled={busy === alarm.key} onClick={() => onAction(alarm, "snooze", 5)} className="rounded-xl border border-primary px-3 py-3 font-bold text-darkgreen disabled:opacity-60">Snooze 5 min</button>
+                  </div>
+                  {busy === alarm.key && (
+                    <p className="mt-2 flex items-center gap-2 text-sm font-bold text-darkgreen" role="status" aria-busy="true">
+                      <ProgressSpinner /> Saving reminder…
+                    </p>
+                  )}
+                  <MotionDisclosure className="mt-3" summary="More options">
+                    <div className="mt-2 grid grid-cols-2 gap-2">
+                      <button type="button" disabled={busy === alarm.key} onClick={() => onAction(alarm, "snooze", 10)} className="rounded-xl border border-secondary px-3 py-2.5 text-sm font-bold text-darkgreen disabled:opacity-60">Snooze 10 min</button>
+                      <button type="button" disabled={busy === alarm.key} onClick={() => onAction(alarm, "snooze", 15)} className="rounded-xl border border-secondary px-3 py-2.5 text-sm font-bold text-darkgreen disabled:opacity-60">Snooze 15 min</button>
+                      <button type="button" disabled={busy === alarm.key} onClick={() => onAction(alarm, "dismiss")} className="col-span-2 rounded-xl border border-emergency px-3 py-2.5 text-sm font-bold text-emergency disabled:opacity-60">Dismiss this reminder</button>
+                    </div>
+                  </MotionDisclosure>
                 </div>
               )}
             </article>
           ))}
         </div>
-        {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 px-3 py-2.5 text-sm font-bold text-emergency">{error}</p>}
-      </section>
-    </div>
+        <AnimatePresence initial={false}>
+          {error && <MotionFeedback key="medication-alarm-error" role="alert" className="mt-4 rounded-xl bg-red-50 px-3 py-2.5 text-sm font-bold text-emergency">{error}</MotionFeedback>}
+        </AnimatePresence>
+    </MotionDialog>
   );
 }
 
-function LoginPage({ authError, hasAuthSession, onSignIn, onSignUp, onSignOut }) {
+function LoginPage({ authError, hasAuthSession, onSignIn, onSignUp, onSignOut, onBackToLanding, showLandingLink, uiLanguage, onLanguageChange }) {
+  const prefersReducedMotion = useReducedMotion();
   const [role, setRole] = useState("guide");
   const [mode, setMode] = useState("sign-in");
   const [username, setUsername] = useState("");
@@ -281,12 +308,36 @@ function LoginPage({ authError, hasAuthSession, onSignIn, onSignUp, onSignOut })
 
   return (
     <main className="min-h-screen flex items-center justify-center px-4 py-10">
+      <div className="app-shell-editorial-panel" aria-hidden="true">
+        <span className="app-shell-editorial-heading">Care, connected.</span>
+        <span className="app-shell-editorial-copy">A calmer way to coordinate everyday care for the people who matter.</span>
+      </div>
       <section className="w-full max-w-md bg-pure rounded-3xl border border-secondary/50 shadow-soft p-6 sm:p-8">
+        <div className="mb-4 flex items-center justify-between gap-3">
+          {showLandingLink ? (
+            <button type="button" onClick={onBackToLanding} className="login-back-link">
+              <span aria-hidden="true">←</span> Back to CareLoop
+            </button>
+          ) : <span />}
+          <LanguageSelect value={uiLanguage} onChange={onLanguageChange} />
+        </div>
         <div className="text-center mb-7">
-          <div className="mx-auto w-24 h-24 rounded-2xl bg-sage flex items-center justify-center">
-            <CareLoopLogo className="h-20 w-20" />
-          </div>
-          <h1 className="text-3xl font-extrabold text-darkgreen mt-4">Welcome to CareLoop</h1>
+          <m.div
+            className="mx-auto h-20 w-20 rounded-2xl bg-sage flex items-center justify-center sm:h-24 sm:w-24"
+            initial={prefersReducedMotion ? false : { clipPath: "inset(0 100% 0 0)" }}
+            animate={{ clipPath: "inset(0 0% 0 0)" }}
+            transition={{ duration: 0.42, ease: [0.22, 0.61, 0.36, 1] }}
+          >
+            <CareLoopLogo className="h-16 w-16 sm:h-20 sm:w-20" />
+          </m.div>
+          <m.h1
+            className="text-3xl font-extrabold text-darkgreen mt-4"
+            initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.26, delay: 0.08 }}
+          >
+            Welcome to CareLoop
+          </m.h1>
           <p className="text-sm text-darkgreen/75 mt-2">Sign in to your care workspace</p>
         </div>
 
@@ -294,32 +345,54 @@ function LoginPage({ authError, hasAuthSession, onSignIn, onSignUp, onSignOut })
           <p className="mb-2 text-sm font-bold text-darkgreen">
             {mode === "sign-up" ? "Create account type" : "Account type"}
           </p>
-          <div className="grid grid-cols-2 gap-2 p-1.5 rounded-2xl bg-sage mb-6" role="group" aria-label="Account type">
-            <button
-              type="button"
-              onClick={() => { setRole("guide"); setError(""); }}
-              className={`rounded-xl px-3 py-3 text-sm font-extrabold transition ${role === "guide" ? "bg-primary text-pure shadow-sm" : "text-darkgreen hover:bg-pure"}`}
-              aria-pressed={role === "guide"}
-            >
-              Patient Guide
-            </button>
-            <button
-              type="button"
-              onClick={() => { setRole("patient"); setError(""); }}
-              className={`rounded-xl px-3 py-3 text-sm font-extrabold transition ${role === "patient" ? "bg-primary text-pure shadow-sm" : "text-darkgreen hover:bg-pure"}`}
-              aria-pressed={role === "patient"}
-            >
-              Patient
-            </button>
-          </div>
+          <LayoutGroup id="account-role-switch">
+            <div className="login-role-switch grid grid-cols-2 gap-2 p-1.5 rounded-2xl bg-sage mb-6" role="group" aria-label="Account type">
+              <button
+                type="button"
+                onClick={() => { setRole("guide"); setError(""); }}
+                className={`relative isolate rounded-xl px-3 py-3 text-sm font-extrabold transition ${role === "guide" ? "text-pure" : "text-darkgreen hover:bg-pure/60"}`}
+                aria-pressed={role === "guide"}
+              >
+                {role === "guide" && <m.span layoutId="selected-account-role" className="login-role-indicator" aria-hidden="true" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
+                <span className="relative z-10">Patient Guide</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { setRole("patient"); setError(""); }}
+                className={`relative isolate rounded-xl px-3 py-3 text-sm font-extrabold transition ${role === "patient" ? "text-pure" : "text-darkgreen hover:bg-pure/60"}`}
+                aria-pressed={role === "patient"}
+              >
+                {role === "patient" && <m.span layoutId="selected-account-role" className="login-role-indicator" aria-hidden="true" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
+                <span className="relative z-10">Patient</span>
+              </button>
+            </div>
+          </LayoutGroup>
         </div>
 
-        {mode === "sign-up" && role === "patient" ? (
-          <div className="rounded-2xl bg-sage border border-secondary/50 p-4 text-sm leading-relaxed text-darkgreen">
-            Patient accounts can only be created by a Patient Guide. Ask your guide to add you from their account.
-          </div>
-        ) : (
-        <form onSubmit={submit} className="space-y-4">
+        <m.div layout className="login-role-transition-container" transition={{ layout: { type: "spring", stiffness: 360, damping: 34 } }}>
+          <AnimatePresence mode="wait" initial={false}>
+          <m.div
+            key={`${mode}-${role}`}
+            className="login-role-transition"
+            initial={{
+              opacity: 0,
+              x: prefersReducedMotion ? 0 : role === "patient" ? 12 : -12,
+              filter: prefersReducedMotion ? "blur(0px)" : "blur(5px)"
+            }}
+            animate={{ opacity: 1, x: 0, filter: "blur(0px)" }}
+            exit={{
+              opacity: 0,
+              x: prefersReducedMotion ? 0 : role === "patient" ? -8 : 8,
+              filter: prefersReducedMotion ? "blur(0px)" : "blur(3px)"
+            }}
+            transition={{ duration: 0.2, ease: [0.22, 0.61, 0.36, 1] }}
+          >
+          {mode === "sign-up" && role === "patient" ? (
+            <div className="rounded-2xl bg-sage border border-secondary/50 p-4 text-sm leading-relaxed text-darkgreen">
+              Patient accounts can only be created by a Patient Guide. Ask your guide to add you from their account.
+            </div>
+          ) : (
+          <form onSubmit={submit} className="space-y-4">
           {role === "patient" && (
             <label className="block space-y-1.5">
               <span className="text-sm font-bold text-darkgreen">Patient Guide username</span>
@@ -383,17 +456,25 @@ function LoginPage({ authError, hasAuthSession, onSignIn, onSignUp, onSignOut })
           )}
 
           {(error || authError) && (
-            <p role="alert" className="rounded-xl bg-red-50 text-emergency px-3 py-2.5 text-sm font-bold">
+            <p id="loginFormError" role="alert" className="rounded-xl bg-red-50 text-emergency px-3 py-2.5 text-sm font-bold">
               {error || authError}
             </p>
           )}
-          {notice && <p role="status" className="rounded-xl bg-sage px-3 py-2.5 text-sm font-bold text-darkgreen">{notice}</p>}
+          {notice && (
+            <MotionSuccessPulse className="rounded-xl">
+              <p role="status" className="rounded-xl bg-sage px-3 py-2.5 text-sm font-bold text-darkgreen">{notice}</p>
+            </MotionSuccessPulse>
+          )}
 
-          <button type="submit" disabled={saving || !isSupabaseConfigured} className="w-full rounded-xl bg-primary hover:bg-hovergreen text-pure font-extrabold py-3.5 transition disabled:opacity-60">
+          <button type="submit" aria-busy={saving} aria-describedby={error || (!isSupabaseConfigured && authError) ? "loginFormError" : undefined} disabled={saving || !isSupabaseConfigured} className="w-full rounded-xl bg-primary hover:bg-hovergreen text-pure font-extrabold py-3.5 transition disabled:opacity-60">
+            {saving && <ProgressSpinner className="mr-2 align-[-.15em]" />}
             {saving ? "Please wait..." : mode === "sign-up" ? "Create Patient Guide account" : `Sign in as ${role === "guide" ? "Patient Guide" : "Patient"}`}
           </button>
-        </form>
-        )}
+          </form>
+          )}
+          </m.div>
+          </AnimatePresence>
+        </m.div>
 
         <p className="mt-5 text-center text-sm text-darkgreen/75">
           {mode === "sign-up" ? "Already have an account?" : "Need an account?"}{" "}
@@ -427,6 +508,7 @@ function AddPatientDialog({ onClose, onPatientAdded }) {
     setError("");
 
     const formData = new FormData(event.currentTarget);
+    const profileDetails = event.currentTarget.querySelector(".patient-profile-details");
     const name = String(formData.get("name") || "").trim();
     const age = Number(formData.get("age"));
     const username = String(formData.get("username") || "").trim().toLowerCase();
@@ -456,15 +538,18 @@ function AddPatientDialog({ onClose, onPatientAdded }) {
       .filter(Boolean);
     const selectedAllergyStatus = String(formData.get("allergyStatus") || "not_provided");
     if (selectedAllergyStatus === "none_known" && allergies.length) {
+      profileDetails.open = true;
       setError("Remove the listed allergies or choose the recorded-allergy status.");
       return;
     }
     if (selectedAllergyStatus === "recorded" && !allergies.length) {
+      profileDetails.open = true;
       setError("Enter at least one allergy or choose another allergy status.");
       return;
     }
     const guidePhone = String(formData.get("guidePhone") || "").trim();
     if (guidePhone && !/^\+?[\d()\s.-]{7,24}$/.test(guidePhone)) {
+      profileDetails.open = true;
       setError("Enter a valid guide phone number or leave it blank.");
       return;
     }
@@ -499,13 +584,17 @@ function AddPatientDialog({ onClose, onPatientAdded }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-darkgreen/65 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <section role="dialog" aria-modal="true" aria-labelledby="add-patient-heading" className="w-full max-w-2xl rounded-3xl bg-cream shadow-soft p-5 sm:p-7 my-auto">
+    <MotionDialog
+      className="fixed inset-0 z-50 bg-darkgreen/65 backdrop-blur-sm flex items-center justify-center p-4 overflow-hidden"
+      overlayProps={{ role: "presentation", onMouseDown: (event) => { if (event.target === event.currentTarget) onClose(); } }}
+      panelClassName="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-3xl bg-cream shadow-soft p-5 sm:p-7 my-auto"
+      panelProps={{ role: "dialog", "aria-modal": "true", "aria-labelledby": "add-patient-heading" }}
+    >
         <div className="flex items-start justify-between gap-4 mb-5">
           <div>
             <p className="text-xs uppercase tracking-wider font-extrabold text-primary">Patient Guide</p>
             <h2 id="add-patient-heading" className="text-2xl font-extrabold text-darkgreen mt-1">Add a patient</h2>
-            <p className="text-sm text-darkgreen/70 mt-1">This creates a separate patient profile for your Guide account. Patient usernames may be reused by other Guides.</p>
+            <p className="text-sm text-darkgreen/70 mt-1">Create a separate login and care profile for a patient in your Guide account.</p>
           </div>
           <button type="button" onClick={onClose} aria-label="Close" className="rounded-xl px-3 py-2 font-extrabold hover:bg-sage">✕</button>
         </div>
@@ -518,14 +607,6 @@ function AddPatientDialog({ onClose, onPatientAdded }) {
           <label className="block space-y-1.5">
             <span className="text-sm font-bold">Age *</span>
             <input name="age" type="number" min="1" max="120" step="1" required className="w-full rounded-xl border border-secondary/60 bg-pure px-4 py-3" />
-          </label>
-          <label className="block space-y-1.5">
-            <span className="text-sm font-bold">Blood group</span>
-            <select name="bloodGroup" className="w-full rounded-xl border border-secondary/60 bg-pure px-4 py-3">
-              <option>Not recorded</option>
-              <option>O+ve</option><option>O-ve</option><option>A+ve</option><option>A-ve</option>
-              <option>B+ve</option><option>B-ve</option><option>AB+ve</option><option>AB-ve</option>
-            </select>
           </label>
           <label className="block space-y-1.5">
             <span className="text-sm font-bold">Patient username *</span>
@@ -548,58 +629,104 @@ function AddPatientDialog({ onClose, onPatientAdded }) {
               <option value="bn">Bengali (বাংলা)</option>
             </select>
           </label>
-          <label className="block space-y-1.5">
-            <span className="text-sm font-bold">Caretaker name</span>
-            <input name="caretakerName" maxLength={80} placeholder="e.g. Ramesh (Son)" className="w-full rounded-xl border border-secondary/60 bg-pure px-4 py-3" />
-          </label>
-          <label className="block space-y-1.5">
-            <span className="text-sm font-bold">Caretaker phone (for AI emergency call)</span>
-            <input name="caretakerPhone" type="tel" maxLength={20} placeholder="e.g. +919876543210" className="w-full rounded-xl border border-secondary/60 bg-pure px-4 py-3" />
-          </label>
-          <label className="block space-y-1.5">
-            <span className="text-sm font-bold">Name in Telugu (optional)</span>
-            <input name="teluguName" maxLength={80} className="w-full rounded-xl border border-secondary/60 bg-pure px-4 py-3" />
-          </label>
-          <label className="block space-y-1.5">
-            <span className="text-sm font-bold">Health conditions</span>
-            <input name="conditions" maxLength={160} placeholder="e.g. BP, diabetes" className="w-full rounded-xl border border-secondary/60 bg-pure px-4 py-3" />
-          </label>
-          <label className="block space-y-1.5 sm:col-span-2">
-            <span className="text-sm font-bold">Allergy information status</span>
-            <select name="allergyStatus" defaultValue="not_provided" className="w-full rounded-xl border border-secondary/60 bg-pure px-4 py-3">
-              <option value="not_provided">Not provided / not yet confirmed</option>
-              <option value="none_known">No known allergies — confirmed with the patient</option>
-              <option value="recorded">Known allergies listed below</option>
-            </select>
-          </label>
-          <label className="block space-y-1.5 sm:col-span-2">
-            <span className="text-sm font-bold">Known allergies (comma-separated)</span>
-            <input name="allergies" maxLength={240} placeholder="e.g. Penicillin, Ibuprofen" className="w-full rounded-xl border border-secondary/60 bg-pure px-4 py-3" />
-          </label>
-          <label className="block space-y-1.5">
-            <span className="text-sm font-bold">Guide name (optional)</span>
-            <input name="guideName" maxLength={100} className="w-full rounded-xl border border-secondary/60 bg-pure px-4 py-3" />
-          </label>
-          <label className="block space-y-1.5">
-            <span className="text-sm font-bold">Guide phone (optional)</span>
-            <input name="guidePhone" type="tel" maxLength={24} autoComplete="tel" className="w-full rounded-xl border border-secondary/60 bg-pure px-4 py-3" />
-          </label>
+          <details className="patient-profile-details sm:col-span-2">
+            <summary>Health and care details <span>Optional</span></summary>
+            <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <label className="block space-y-1.5">
+                <span className="text-sm font-bold">Blood group</span>
+                <select name="bloodGroup" className="w-full rounded-xl border border-secondary/60 bg-pure px-4 py-3">
+                  <option>Not recorded</option>
+                  <option>O+ve</option><option>O-ve</option><option>A+ve</option><option>A-ve</option>
+                  <option>B+ve</option><option>B-ve</option><option>AB+ve</option><option>AB-ve</option>
+                </select>
+              </label>
+              <label className="block space-y-1.5">
+                <span className="text-sm font-bold">Health conditions</span>
+                <input name="conditions" maxLength={160} placeholder="e.g. BP, diabetes" className="w-full rounded-xl border border-secondary/60 bg-pure px-4 py-3" />
+              </label>
+              <label className="block space-y-1.5">
+                <span className="text-sm font-bold">Allergy information status</span>
+                <select name="allergyStatus" defaultValue="not_provided" className="w-full rounded-xl border border-secondary/60 bg-pure px-4 py-3">
+                  <option value="not_provided">Not provided / not yet confirmed</option>
+                  <option value="none_known">No known allergies — confirmed with the patient</option>
+                  <option value="recorded">Known allergies listed below</option>
+                </select>
+              </label>
+              <label className="block space-y-1.5">
+                <span className="text-sm font-bold">Known allergies (comma-separated)</span>
+                <input name="allergies" maxLength={240} placeholder="e.g. Penicillin, Ibuprofen" className="w-full rounded-xl border border-secondary/60 bg-pure px-4 py-3" />
+              </label>
+              <label className="block space-y-1.5">
+                <span className="text-sm font-bold">Caretaker name</span>
+                <input name="caretakerName" maxLength={80} placeholder="e.g. Ramesh (Son)" className="w-full rounded-xl border border-secondary/60 bg-pure px-4 py-3" />
+              </label>
+              <label className="block space-y-1.5">
+                <span className="text-sm font-bold">Caretaker phone (for AI emergency call)</span>
+                <input name="caretakerPhone" type="tel" maxLength={20} placeholder="e.g. +919876543210" className="w-full rounded-xl border border-secondary/60 bg-pure px-4 py-3" />
+              </label>
+              <label className="block space-y-1.5">
+                <span className="text-sm font-bold">Name in Telugu (optional)</span>
+                <input name="teluguName" maxLength={80} className="w-full rounded-xl border border-secondary/60 bg-pure px-4 py-3" />
+              </label>
+              <label className="block space-y-1.5">
+                <span className="text-sm font-bold">Guide name (optional)</span>
+                <input name="guideName" maxLength={100} className="w-full rounded-xl border border-secondary/60 bg-pure px-4 py-3" />
+              </label>
+              <label className="block space-y-1.5 sm:col-span-2">
+                <span className="text-sm font-bold">Guide phone (optional)</span>
+                <input name="guidePhone" type="tel" maxLength={24} autoComplete="tel" className="w-full rounded-xl border border-secondary/60 bg-pure px-4 py-3" />
+              </label>
+            </div>
+          </details>
 
-          {error && <p role="alert" className="sm:col-span-2 rounded-xl bg-red-50 text-emergency px-3 py-2.5 text-sm font-bold">{error}</p>}
-          <div className="sm:col-span-2 flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
+          <AnimatePresence initial={false}>
+            {error && <MotionFeedback id="addPatientError" key="add-patient-error" role="alert" className="sm:col-span-2 rounded-xl bg-red-50 text-emergency px-3 py-2.5 text-sm font-bold">{error}</MotionFeedback>}
+          </AnimatePresence>
+          <div className="care-form-actions sm:col-span-2 flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
             <button type="button" onClick={onClose} className="rounded-xl border-2 border-primary px-4 py-3 font-bold text-darkgreen hover:bg-sage">Cancel</button>
-            <button type="submit" disabled={saving} className="rounded-xl bg-primary px-5 py-3 font-extrabold text-pure hover:bg-hovergreen disabled:opacity-60">
+            <button type="submit" aria-busy={saving} aria-describedby={error ? "addPatientError" : undefined} disabled={saving} className="rounded-xl bg-primary px-5 py-3 font-extrabold text-pure hover:bg-hovergreen disabled:opacity-60">
+              {saving && <ProgressSpinner className="mr-2 align-[-.15em]" />}
               {saving ? "Saving..." : "Create patient"}
             </button>
           </div>
         </form>
-      </section>
-    </div>
+    </MotionDialog>
+  );
+}
+
+function DuplicateReplacementDialog({ medicineName, onCancel, onConfirm }) {
+  return (
+    <MotionDialog
+      className="fixed inset-0 z-[140] flex items-center justify-center bg-darkgreen/65 p-3 sm:p-6"
+      panelClassName="w-full max-w-md rounded-3xl border-2 border-emergency bg-pure p-5 shadow-2xl sm:p-7"
+      panelProps={{
+        role: "alertdialog",
+        "aria-modal": "true",
+        "aria-labelledby": "duplicate-replacement-heading",
+        "aria-describedby": "duplicate-replacement-description"
+      }}
+    >
+      <p className="text-xs font-extrabold uppercase tracking-wider text-emergency">Replace medicine</p>
+      <h2 id="duplicate-replacement-heading" className="mt-1 text-xl font-extrabold text-darkgreen">Replace the existing schedule?</h2>
+      <p id="duplicate-replacement-description" className="mt-3 text-sm leading-relaxed text-darkgreen/75">
+        Replace {medicineName}&apos;s schedule, reminder times, and tablet count with the details from this strip? This cannot be undone.
+      </p>
+      <div className="care-form-actions mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <button type="button" onClick={onCancel} className="min-h-12 rounded-xl border border-secondary px-4 py-3 font-bold text-darkgreen hover:bg-sage">
+          Keep current schedule
+        </button>
+        <button type="button" onClick={onConfirm} className="min-h-12 rounded-xl bg-emergency px-4 py-3 font-extrabold text-pure hover:opacity-90">
+          Replace medicine
+        </button>
+      </div>
+    </MotionDialog>
   );
 }
 
 export default function App() {
+  const prefersReducedMotion = useReducedMotion();
   const workspaceRef = useRef(null);
+  const uiLanguageRef = useRef("te");
   const authSessionRef = useRef(null);
   const workspaceSessionRef = useRef(null);
   const requestedRoleRef = useRef(null);
@@ -607,6 +734,7 @@ export default function App() {
   const [authSession, setAuthSession] = useState(null);
   const [authReady, setAuthReady] = useState(false);
   const [session, setSession] = useState(null);
+  const [loginVisible, setLoginVisible] = useState(() => Boolean(getIncomingErPassPayload()));
   const [authError, setAuthError] = useState("");
   const [loadingWorkspace, setLoadingWorkspace] = useState(false);
   const [showAddPatient, setShowAddPatient] = useState(false);
@@ -615,6 +743,7 @@ export default function App() {
   const [incomingErPassPayload, setIncomingErPassPayload] = useState(getIncomingErPassPayload);
   const [showErQrScanner, setShowErQrScanner] = useState(false);
   const [erQrPayload, setErQrPayload] = useState("");
+  const [erQrReadyVersion, setErQrReadyVersion] = useState(0);
   const [erQrPassStatus, setErQrPassStatus] = useState("");
   const [erQrPassExpiresAt, setErQrPassExpiresAt] = useState("");
   const [qrCodeMounts, setQrCodeMounts] = useState({ preview: null, fullscreen: null });
@@ -624,26 +753,38 @@ export default function App() {
   const [pushError, setPushError] = useState("");
   const [uiLanguage, setUiLanguage] = useState(() => {
     try {
-      return localStorage.getItem("careloopElderLanguage") || "te";
+      return normalizeLanguage(
+        localStorage.getItem("careloopUiLanguage") ||
+        localStorage.getItem("careloopElderLanguage") ||
+        "te"
+      );
     } catch {
       return "te";
     }
   });
+  uiLanguageRef.current = uiLanguage;
 
   function changeUiLanguage(language) {
-    setUiLanguage(language);
-    document.documentElement.lang = language;
-    window.CareLoop?.setLanguage?.(language);
+    const normalizedLanguage = normalizeLanguage(language);
+    setUiLanguage(normalizedLanguage);
+    document.documentElement.lang = normalizedLanguage;
+    document.title = translateText("CareLoop — Everyday care, more connected", normalizedLanguage);
     try {
-      localStorage.setItem("careloopElderLanguage", language);
+      localStorage.setItem("careloopUiLanguage", normalizedLanguage);
+      localStorage.setItem("careloopElderLanguage", normalizedLanguage);
     } catch {
       // Language remains selected for this page view if storage is unavailable.
     }
   }
 
   useEffect(() => {
+    document.documentElement.lang = uiLanguage;
+    document.title = translateText("CareLoop — Everyday care, more connected", uiLanguage);
     window.CareLoop?.setLanguage?.(uiLanguage);
+    document.dispatchEvent(new Event("careloop:languagechange"));
   }, [uiLanguage]);
+
+  useEffect(() => observeDocumentTranslations(document.body, () => uiLanguageRef.current), []);
 
   useEffect(() => {
     if (incomingErPassPayload) setShowErQrScanner(true);
@@ -668,6 +809,7 @@ export default function App() {
   const [alarmError, setAlarmError] = useState("");
   const [alarmTestActive, setAlarmTestActive] = useState(false);
   const [audioReady, setAudioReady] = useState(false);
+  const [duplicateReplacementName, setDuplicateReplacementName] = useState("");
   const firedOccurrencesRef = useRef(new Set());
   const localSnoozesRef = useRef([]);
   const audioContextRef = useRef(null);
@@ -678,8 +820,11 @@ export default function App() {
   const testAlarmTimeoutRef = useRef(null);
   const preferenceSaveSequenceRef = useRef(0);
   const preferenceSaveQueueRef = useRef(Promise.resolve());
+  const duplicateReplacementResolverRef = useRef(null);
+  const legacyModalAnimationsRef = useRef(new WeakMap());
   const [emergencyState, setEmergencyState] = useState({ open: false, loading: false, emergency: null, error: "" });
   const [caretakerNotifications, setCaretakerNotifications] = useState([]);
+  const [optionsMenuOpen, setOptionsMenuOpen] = useState(false);
   const emergencyInFlightRef = useRef(false);
 
   authSessionRef.current = authSession;
@@ -742,8 +887,23 @@ export default function App() {
 
   useEffect(() => {
     const status = workspaceRef.current?.querySelector("#qrPassStatus");
-    if (status) status.textContent = erQrPassStatus;
+    const isBusy = erQrPassStatus.startsWith("Preparing");
+    if (status) {
+      status.textContent = erQrPassStatus;
+      status.setAttribute("aria-busy", String(isBusy));
+    }
+    workspaceRef.current?.querySelector("#qrGeneratePassButton")?.setAttribute("aria-busy", String(isBusy));
   }, [erQrPassStatus]);
+
+  useLayoutEffect(() => {
+    const enlargeButton = workspaceRef.current?.querySelector("#enlargeQrButton");
+    const preview = workspaceRef.current?.querySelector("#qrPassPreview");
+    if (enlargeButton) enlargeButton.hidden = !erQrPayload;
+    if (preview) {
+      preview.hidden = !erQrPayload;
+      preview.classList.toggle("hidden", !erQrPayload);
+    }
+  }, [erQrPayload]);
 
   useEffect(() => {
     if (!erQrPassExpiresAt) return undefined;
@@ -761,7 +921,7 @@ export default function App() {
         expired = true;
         setErQrPayload("");
         setErQrPassStatus("This pass expired. Generate a new pass before sharing it.");
-        workspaceRef.current?.querySelector("#qrFullscreenModal")?.classList.add("hidden");
+        window.CareLoop?.setLegacyModalVisibility?.("qrFullscreenModal", false);
       }
     };
     updateCountdown();
@@ -1016,6 +1176,9 @@ export default function App() {
       document.body.appendChild(script);
     }
 
+    window.CareLoop?.setLanguage?.(uiLanguageRef.current);
+    window.CareLoop?.setLegacyModalAnimationHandler?.(animateLegacyModal);
+    window.CareLoop?.setDuplicateReplacementConfirmationHandler?.(requestDuplicateReplacementConfirmation);
     window.CareLoop?.setPersistenceHandler(async (patient, create = false, invitePassword = null) => {
       const currentSession = authSessionRef.current;
       if (!supabase || !currentSession?.user?.id) {
@@ -1056,7 +1219,7 @@ export default function App() {
           const element = workspaceRef.current?.querySelector(`#${id}`);
           if (element) element.textContent = "Generate a pass to start the 30-minute expiry.";
         }
-        workspaceRef.current?.querySelector("#qrFullscreenModal")?.classList.add("hidden");
+        window.CareLoop?.setLegacyModalVisibility?.("qrFullscreenModal", false);
         return;
       }
 
@@ -1067,6 +1230,7 @@ export default function App() {
           setErQrPayload(cached.path);
           setErQrPassExpiresAt(cached.expiresAt);
           setErQrPassStatus("Read-only pass ready. It expires automatically.");
+          setErQrReadyVersion((version) => version + 1);
         }
         return;
       }
@@ -1120,6 +1284,7 @@ export default function App() {
           setErQrPayload(pass.path);
           setErQrPassExpiresAt(pass.expiresAt);
           setErQrPassStatus("Read-only pass ready. It expires automatically.");
+          setErQrReadyVersion((version) => version + 1);
         }
       } catch (error) {
         if (isActivePatient() && authSessionRef.current?.user?.id === requestedUserId) {
@@ -1180,6 +1345,12 @@ export default function App() {
     });
 
     return () => {
+      window.CareLoop?.setLegacyModalAnimationHandler?.(null);
+      window.CareLoop?.setDuplicateReplacementConfirmationHandler?.(null);
+      if (duplicateReplacementResolverRef.current) {
+        duplicateReplacementResolverRef.current(false);
+        duplicateReplacementResolverRef.current = null;
+      }
       window.CareLoop?.setEmergencyHandler?.(null);
       window.CareLoop?.setErQrPayloadHandler?.(null);
       window.CareLoop?.setDoseTakenHandler?.(null);
@@ -1557,6 +1728,8 @@ export default function App() {
     setShowAddPatient(false);
     setShowErQrScanner(false);
     setSession(null);
+    setLoginVisible(false);
+    window.scrollTo(0, 0);
   }
 
   function changeAlarmSettings(nextSettings) {
@@ -1654,7 +1827,7 @@ export default function App() {
         isTest: true,
         medicationName: "Alarm sound test",
         dosage: "Preferences preview",
-        reminderTime: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        reminderTime: new Date().toLocaleTimeString(localeForLanguage(uiLanguage), { hour: "2-digit", minute: "2-digit" }),
         instructions: "This is a test. No medication record will be changed."
       }
     ]);
@@ -1849,22 +2022,101 @@ export default function App() {
     setPatientCount(Object.keys(window.CareLoop.getPatients()).length);
     setShowAddPatient(false);
     window.CareLoop.selectPatient(addedPatient.id);
+    requestAnimationFrame(() => {
+      const workspace = workspaceRef.current;
+      const activePatientNav = workspace?.querySelector('#patientNavList button[aria-pressed="true"]');
+      const patientSelector = workspace?.querySelector("#patientSelect");
+      const target = activePatientNav?.getClientRects().length ? activePatientNav : patientSelector;
+      pulseSuccessElement(target);
+    });
   }
 
-  function closeOptionsMenu(event) {
-    const menu = event.currentTarget.closest("details");
-    if (menu) menu.open = false;
+  function animateLegacyModal(modal, opening) {
+    if (!modal) return;
+    const panel = modal.firstElementChild;
+    if (!panel) return;
+
+    const animations = legacyModalAnimationsRef.current;
+    animations.get(modal)?.forEach((current) => current.stop());
+    if (opening) {
+      modal.classList.remove("hidden");
+      modal.dataset.modalState = "open";
+    } else {
+      modal.dataset.modalState = "closing";
+    }
+
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const duration = reduceMotion ? 0.12 : modalMotion.panelTransition.duration;
+    const transition = { duration, ease: modalMotion.panelTransition.ease };
+    const overlayAnimation = animate(
+      modal,
+      { opacity: opening ? [0, 1] : [1, 0] },
+      { duration: reduceMotion ? 0.12 : modalMotion.overlayTransition.duration, ease: modalMotion.overlayTransition.ease }
+    );
+    const panelAnimation = animate(
+      panel,
+      reduceMotion
+        ? { opacity: opening ? [0, 1] : [1, 0] }
+        : {
+            opacity: opening ? [0, 1] : [1, 0],
+            scale: opening ? [0.96, 1] : [1, 0.98],
+            y: opening ? [12, 0] : [0, 6]
+          },
+      transition
+    );
+    const currentAnimations = [overlayAnimation, panelAnimation];
+    animations.set(modal, currentAnimations);
+
+    if (!opening) {
+      Promise.all(currentAnimations.map((animation) => animation.finished.catch(() => undefined))).then(() => {
+        if (animations.get(modal) === currentAnimations) {
+          modal.classList.add("hidden");
+          modal.dataset.modalState = "closed";
+        }
+      });
+    }
+  }
+
+  function requestDuplicateReplacementConfirmation(medicineName) {
+    if (duplicateReplacementResolverRef.current) return Promise.resolve(false);
+    setDuplicateReplacementName(medicineName);
+    return new Promise((resolve) => {
+      duplicateReplacementResolverRef.current = resolve;
+    });
+  }
+
+  function settleDuplicateReplacementConfirmation(confirmed) {
+    const resolve = duplicateReplacementResolverRef.current;
+    duplicateReplacementResolverRef.current = null;
+    setDuplicateReplacementName("");
+    resolve?.(confirmed);
+  }
+
+  useEffect(() => {
+    if (!duplicateReplacementName) return undefined;
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        settleDuplicateReplacementConfirmation(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [duplicateReplacementName]);
+
+  function closeOptionsMenu() {
+    setOptionsMenuOpen(false);
   }
 
   function positionOptionsMenu(event) {
-    const summary = event.currentTarget;
-    const menu = summary.closest("details");
-    const panel = menu?.querySelector(".session-options-panel");
-    if (!menu || !panel) return;
+    const trigger = event.currentTarget;
+    const container = trigger.parentElement;
+    if (!container) return;
     requestAnimationFrame(() => {
-      if (!menu.open) return;
+      const panel = container.querySelector(".session-options-panel");
+      if (!panel) return;
       if (window.matchMedia("(max-width: 640px)").matches) {
-        const rect = summary.getBoundingClientRect();
+        const rect = trigger.getBoundingClientRect();
         const panelWidth = Math.min(288, window.innerWidth - 32);
         const left = Math.max(16, Math.min(rect.right - panelWidth, window.innerWidth - panelWidth - 16));
         panel.style.position = "fixed";
@@ -1878,6 +2130,15 @@ export default function App() {
     });
   }
 
+  function toggleOptionsMenu(event) {
+    if (optionsMenuOpen) {
+      closeOptionsMenu();
+      return;
+    }
+    setOptionsMenuOpen(true);
+    positionOptionsMenu(event);
+  }
+
   function closeExternalErPass() {
     setShowErQrScanner(false);
     if (!incomingErPassPayload) return;
@@ -1885,24 +2146,40 @@ export default function App() {
     window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
   }
 
+  function openLogin() {
+    setLoginVisible(true);
+    window.scrollTo(0, 0);
+  }
+
   return (
+    <MotionConfig reducedMotion="user">
+    <LazyMotion features={domLayout}>
     <div className="app-shell">
       {!authReady || loadingWorkspace ? (
-        <main className="min-h-screen flex items-center justify-center text-darkgreen font-bold" role="status">
-          Connecting to CareLoop...
+        <main className="min-h-screen flex items-center justify-center gap-3 text-darkgreen font-bold" role="status" aria-busy="true">
+          <ProgressSpinner />
+          <span>Connecting to CareLoop...</span>
         </main>
       ) : !session ? (
-        <LoginPage
-          authError={authError}
-          hasAuthSession={Boolean(authSession)}
-          onSignIn={signIn}
-          onSignUp={signUp}
-          onSignOut={logout}
-        />
+        loginVisible ? (
+          <LoginPage
+            authError={authError}
+            hasAuthSession={Boolean(authSession)}
+            onSignIn={signIn}
+            onSignUp={signUp}
+            onSignOut={logout}
+            onBackToLanding={() => setLoginVisible(false)}
+            showLandingLink={!incomingErPassPayload}
+            uiLanguage={uiLanguage}
+            onLanguageChange={changeUiLanguage}
+          />
+        ) : (
+          <LandingPage onGetStarted={openLogin} uiLanguage={uiLanguage} onLanguageChange={changeUiLanguage} />
+        )
       ) : (
-        <div className={`session-toolbar flex flex-wrap items-center justify-between gap-3 bg-white border-b border-secondary/40 px-4 sm:px-6 py-3 ${session.role === "patient" ? "patient-session-toolbar" : ""}`}>
-          <div className="flex items-center gap-5">
-            <CareLoopLogo className="h-20 w-20 shrink-0" />
+        <div className={`session-toolbar flex flex-wrap items-center justify-between gap-3 bg-white border-b border-secondary/40 px-4 sm:px-6 py-3 ${session.role === "patient" ? "patient-session-toolbar" : "guide-session-toolbar"}`}>
+          <div className="flex min-w-0 items-center gap-3 sm:gap-5">
+            <CareLoopLogo className="h-12 w-12 shrink-0 sm:h-16 sm:w-16 lg:h-20 lg:w-20" />
             <div>
               <p className="text-sm font-extrabold text-darkgreen">CareLoop <span className="font-semibold text-primary">/ {session.role === "guide" ? "Patient Guide" : "Patient"}</span></p>
               <p className="text-xs text-darkgreen/70">
@@ -1911,25 +2188,36 @@ export default function App() {
             </div>
           </div>
           <div className="relative">
-            <details className="session-options">
-              <summary onClick={positionOptionsMenu} aria-label="Open options menu" className="flex min-h-12 cursor-pointer list-none items-center gap-2 rounded-xl border-2 border-primary bg-pure px-4 py-2.5 font-extrabold text-darkgreen hover:bg-sage">
-                <svg aria-hidden="true" className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
-                  <path d="M4 6h16M4 12h16M4 18h16" />
-                </svg>
+            <button type="button" onClick={toggleOptionsMenu} aria-label={optionsMenuOpen ? "Close options menu" : "Open options menu"} aria-expanded={optionsMenuOpen} aria-controls="sessionOptionsPanel" className="flex min-h-12 items-center gap-2 rounded-xl border-2 border-primary bg-pure px-4 py-2.5 font-extrabold text-darkgreen hover:bg-sage">
+                <AnimatePresence mode="wait" initial={false}>
+                  <m.svg
+                    key={optionsMenuOpen ? "close-menu" : "open-menu"}
+                    aria-hidden="true"
+                    className="h-5 w-5"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                    initial={{
+                      opacity: 0,
+                      filter: prefersReducedMotion ? "blur(0px)" : "blur(4px)",
+                      x: prefersReducedMotion ? 0 : -2
+                    }}
+                    animate={{ opacity: 1, filter: "blur(0px)", x: 0 }}
+                    exit={{ opacity: 0, filter: prefersReducedMotion ? "blur(0px)" : "blur(4px)", x: prefersReducedMotion ? 0 : 2 }}
+                    transition={{ duration: prefersReducedMotion ? 0.01 : 0.14, ease: "easeOut" }}
+                  >
+                    <path d={optionsMenuOpen ? "M6 6l12 12M18 6L6 18" : "M4 6h16M4 12h16M4 18h16"} />
+                  </m.svg>
+                </AnimatePresence>
                 Options
-              </summary>
-              <div className="session-options-panel absolute right-0 top-full z-[70] mt-2 flex w-72 max-w-[calc(100vw-1.5rem)] flex-col gap-2 rounded-2xl border border-secondary/60 bg-pure p-3 shadow-xl">
+            </button>
+            <AnimatePresence initial={false}>
+              {optionsMenuOpen && (
+              <MotionPopover id="sessionOptionsPanel" key="session-options" className="session-options-panel absolute right-0 top-full z-[70] mt-2 flex w-72 max-w-[calc(100vw-1.5rem)] flex-col gap-2 rounded-2xl border border-secondary/60 bg-pure p-3 shadow-xl">
                 <label htmlFor="navLanguageSelect" className="px-1 text-sm font-extrabold text-darkgreen">Language</label>
-                <select id="navLanguageSelect" value={uiLanguage} onChange={(event) => changeUiLanguage(event.target.value)} className="min-h-12 w-full rounded-xl border border-secondary/60 bg-pure px-3 py-2 font-bold text-darkgreen">
-                  <option value="te">Telugu (తెలుగు)</option>
-                  <option value="en">English</option>
-                  <option value="hi">Hindi (हिन्दी)</option>
-                  <option value="ta">Tamil (தமிழ்)</option>
-                  <option value="kn">Kannada (ಕನ್ನಡ)</option>
-                  <option value="ml">Malayalam (മലയാളം)</option>
-                  <option value="mr">Marathi (मराठी)</option>
-                  <option value="bn">Bengali (বাংলা)</option>
-                </select>
+                <LanguageSelect id="navLanguageSelect" value={uiLanguage} onChange={changeUiLanguage} className="min-h-12 w-full rounded-xl border border-secondary/60 bg-pure px-3 py-2 font-bold text-darkgreen" />
                 {session.role === "guide" ? (
                   <button type="button" onClick={(event) => { closeOptionsMenu(event); setShowAddPatient(true); }} className="session-option-button bg-primary text-pure hover:bg-hovergreen">
                     + Add patient
@@ -1950,8 +2238,9 @@ export default function App() {
                 <button type="button" onClick={(event) => { closeOptionsMenu(event); logout(); }} className="session-option-button border-2 border-primary text-darkgreen hover:bg-sage">
                   Sign out
                 </button>
-              </div>
-            </details>
+              </MotionPopover>
+              )}
+            </AnimatePresence>
           </div>
           {session.role === "patient" && (pushMessage || pushError) && (
             <p className={`w-full text-xs font-bold ${pushError ? "text-emergency" : "text-primary"}`} role={pushError ? "alert" : "status"}>
@@ -2010,7 +2299,9 @@ export default function App() {
       />
 
       {erQrPayload && qrCodeMounts.preview && createPortal(
-        <QRCodeSVG value={erQrPayload} size={80} fgColor="#26352C" level="M" title="Active patient ER pass QR code" />,
+        <MotionSuccessPulse key={erQrReadyVersion} className="qr-success-pulse">
+          <QRCodeSVG value={erQrPayload} size={80} fgColor="#26352C" level="M" title="Active patient ER pass QR code" />
+        </MotionSuccessPulse>,
         qrCodeMounts.preview
       )}
       {erQrPayload && qrCodeMounts.fullscreen && createPortal(
@@ -2018,73 +2309,100 @@ export default function App() {
         qrCodeMounts.fullscreen
       )}
 
+      <AnimatePresence initial={false}>
+        {duplicateReplacementName && (
+          <DuplicateReplacementDialog
+            key="duplicate-replacement-confirmation"
+            medicineName={duplicateReplacementName}
+            onCancel={() => settleDuplicateReplacementConfirmation(false)}
+            onConfirm={() => settleDuplicateReplacementConfirmation(true)}
+          />
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence initial={false}>
       {showPermissionSetup && session?.role === "patient" && (
-        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-darkgreen/55 p-4" role="presentation">
-          <section role="dialog" aria-modal="true" aria-labelledby="permissionSetupTitle" className="w-full max-w-lg rounded-3xl border border-secondary/60 bg-pure p-6 shadow-2xl">
+        <MotionDialog
+          key="permission-setup-dialog"
+          className="fixed inset-0 z-[120] flex items-center justify-center bg-darkgreen/55 p-4"
+          panelClassName="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-secondary/60 bg-pure p-6 shadow-2xl"
+          panelProps={{ role: "dialog", "aria-modal": "true", "aria-labelledby": "permissionSetupTitle" }}
+        >
             <h2 id="permissionSetupTitle" className="text-2xl font-extrabold text-darkgreen">Set up this device</h2>
-            <p className="mt-2 text-sm leading-relaxed text-darkgreen/75">Allow notifications for medication reminders and location access so you can share your position if you place an emergency call. Your location is not sent or saved during setup; it is requested again only when you start an emergency call.</p>
+            <p className="mt-2 text-sm leading-relaxed text-darkgreen/75">Enable medication reminders on this device. Location is only requested if you place an emergency call.</p>
             <div className="mt-5 grid gap-3">
-              <div className="rounded-2xl border border-secondary/50 bg-sage/50 p-4">
+              <section className="rounded-2xl border border-secondary/50 bg-sage/50 p-4">
                 <h3 className="font-extrabold text-darkgreen">Medication notifications and alarms</h3>
-                <p className="mt-1 text-xs text-darkgreen/75">Your browser will ask before enabling notifications. Alarm sound also starts after your interaction with the page.</p>
-                <button type="button" onClick={enablePatientReminders} disabled={pushBusy} className="mt-3 min-h-12 w-full rounded-xl bg-primary px-4 py-3 font-extrabold text-pure hover:bg-hovergreen disabled:opacity-60">
+                <p className="mt-1 text-xs text-darkgreen/75">Your browser will ask before enabling notifications.</p>
+                <button type="button" onClick={enablePatientReminders} aria-busy={pushBusy} disabled={pushBusy} className="mt-3 min-h-12 w-full rounded-xl bg-primary px-4 py-3 font-extrabold text-pure hover:bg-hovergreen disabled:opacity-60">
+                  {pushBusy && <ProgressSpinner className="mr-2 align-[-.15em]" />}
                   {pushBusy ? "Setting up…" : "Enable notifications and alarms"}
                 </button>
-                {pushMessage && <p role="status" className="mt-2 text-sm font-bold text-primary">{pushMessage}</p>}
-                {pushError && <p role="alert" className="mt-2 text-sm font-bold text-emergency">{pushError}</p>}
-              </div>
-              <div className="rounded-2xl border border-secondary/50 bg-sage/50 p-4">
-                <h3 className="font-extrabold text-darkgreen">Emergency location</h3>
+                <AnimatePresence initial={false}>
+                  {pushMessage && (
+                    <MotionSuccessPulse key="push-message-pulse" className="rounded-xl">
+                      <MotionFeedback role="status" className="mt-2 rounded-xl text-sm font-bold text-primary">{pushMessage}</MotionFeedback>
+                    </MotionSuccessPulse>
+                  )}
+                  {pushError && <MotionFeedback key="push-error" role="alert" className="mt-2 text-sm font-bold text-emergency">{pushError}</MotionFeedback>}
+                </AnimatePresence>
+              </section>
+              <MotionDisclosure summary="Set up emergency location (optional)">
+                <p className="mt-2 text-xs leading-relaxed text-darkgreen/70">Location is not sent or saved during setup. It is requested again only when you start an emergency call.</p>
                 <button type="button" onClick={requestLocationForEmergency} className="mt-3 min-h-12 w-full rounded-xl border border-primary bg-pure px-4 py-3 font-extrabold text-darkgreen hover:bg-sage">Allow location access</button>
-                {locationPermissionMessage && <p role="status" className="mt-2 text-sm text-darkgreen/80">{locationPermissionMessage}</p>}
-              </div>
+                <AnimatePresence initial={false}>
+                  {locationPermissionMessage && <MotionFeedback key="location-permission-message" role="status" className="mt-2 text-sm text-darkgreen/80">{locationPermissionMessage}</MotionFeedback>}
+                </AnimatePresence>
+              </MotionDisclosure>
             </div>
-            <button type="button" onClick={() => setShowPermissionSetup(false)} className="mt-5 min-h-12 w-full rounded-xl border-2 border-primary px-4 py-3 font-extrabold text-darkgreen hover:bg-sage">Continue to CareLoop</button>
-          </section>
-        </div>
+            <button type="button" onClick={() => setShowPermissionSetup(false)} className="mt-5 w-full py-2 text-sm font-bold text-darkgreen/70 underline underline-offset-2">Continue without setup</button>
+        </MotionDialog>
       )}
+      </AnimatePresence>
 
-      {showAddPatient && session?.role === "guide" && (
-        <AddPatientDialog
-          onClose={() => setShowAddPatient(false)}
-          onPatientAdded={handlePatientAdded}
-        />
-      )}
-      {showErQrScanner && (session || incomingErPassPayload) && (
-        <ErQrScannerModal
-          onClose={closeExternalErPass}
-          demoPayload={incomingErPassPayload || erQrPayload}
-          autoDecode={Boolean(incomingErPassPayload)}
-        />
-      )}
-      {session?.role === "patient" && alarmSettingsOpen && (
-        <AlarmSettingsDialog
-          settings={alarmSettings}
-          onSettingsChange={changeAlarmSettings}
-          onPreview={previewAlarmTone}
-          onTest={startAlarmTest}
-          onClose={() => setAlarmSettingsOpen(false)}
-          message={alarmSettingsSaveState}
-          messageIsError={alarmSettingsSaveError}
-          audioSupported={Boolean(window.AudioContext || window.webkitAudioContext)}
-        />
-      )}
-      {session?.role === "patient" && (
-        <MedicationAlarmDialog
-          alarms={activeAlarms}
-          onAction={handleAlarmAction}
-          busy={alarmBusy}
-          error={alarmError}
-        />
-      )}
-      {emergencyState.open && (
-        <EmergencyStatusPanel
-          emergency={emergencyState.emergency}
-          loading={emergencyState.loading}
-          error={emergencyState.error}
-          onClose={() => setEmergencyState({ open: false, loading: false, emergency: null, error: "" })}
-        />
-      )}
+      <AnimatePresence initial={false}>
+        {showAddPatient && session?.role === "guide" && (
+          <AddPatientDialog key="add-patient-dialog" onClose={() => setShowAddPatient(false)} onPatientAdded={handlePatientAdded} />
+        )}
+      </AnimatePresence>
+      <AnimatePresence initial={false}>
+        {showErQrScanner && (session || incomingErPassPayload) && (
+          <ErQrScannerModal key="er-qr-scanner" onClose={closeExternalErPass} demoPayload={incomingErPassPayload || erQrPayload} autoDecode={Boolean(incomingErPassPayload)} />
+        )}
+      </AnimatePresence>
+      <AnimatePresence initial={false}>
+        {session?.role === "patient" && alarmSettingsOpen && (
+          <AlarmSettingsDialog
+            key="alarm-settings-dialog"
+            settings={alarmSettings}
+            onSettingsChange={changeAlarmSettings}
+            onPreview={previewAlarmTone}
+            onTest={startAlarmTest}
+            onClose={() => setAlarmSettingsOpen(false)}
+            message={alarmSettingsSaveState}
+            messageIsError={alarmSettingsSaveError}
+            audioSupported={Boolean(window.AudioContext || window.webkitAudioContext)}
+          />
+        )}
+      </AnimatePresence>
+      <AnimatePresence initial={false}>
+        {session?.role === "patient" && activeAlarms.length > 0 && (
+          <MedicationAlarmDialog key="medication-alarm-dialog" alarms={activeAlarms} onAction={handleAlarmAction} busy={alarmBusy} error={alarmError} />
+        )}
+      </AnimatePresence>
+      <AnimatePresence initial={false}>
+        {emergencyState.open && (
+          <EmergencyStatusPanel
+            key="emergency-status-panel"
+            emergency={emergencyState.emergency}
+            loading={emergencyState.loading}
+            error={emergencyState.error}
+            onClose={() => setEmergencyState({ open: false, loading: false, emergency: null, error: "" })}
+          />
+        )}
+      </AnimatePresence>
     </div>
+    </LazyMotion>
+    </MotionConfig>
   );
 }

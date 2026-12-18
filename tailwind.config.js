@@ -4,21 +4,22 @@ export default {
   theme: {
     extend: {
       colors: {
-        primary: "#39765B",
-        sage: "#EAF2E8",
-        cream: "#FFF9EF",
+        primary: "#879B83",
+        sage: "#E6EBDD",
+        cream: "#F7F6F0",
         pure: "#FFFFFF",
-        darkgreen: "#26352C",
-        secondary: "#8EAD91",
-        hovergreen: "#2D6049",
+        darkgreen: "#242923",
+        secondary: "#B7C2B1",
+        hovergreen: "#344B3A",
         emergency: "#B42318"
       },
       fontFamily: {
-        sans: ['"Plus Jakarta Sans"', '"Noto Sans Telugu"', "sans-serif"]
+        sans: ['"Plus Jakarta Sans"', '"Noto Sans Telugu"', '"Noto Sans Devanagari"', '"Noto Sans Tamil"', '"Noto Sans Kannada"', '"Noto Sans Malayalam"', '"Noto Sans Bengali"', "sans-serif"],
+        serif: ['"DM Serif Display"', "Georgia", "serif"]
       },
       boxShadow: {
-        soft: "0 10px 30px -5px rgba(38, 53, 44, 0.08)",
-        card: "0 4px 18px -2px rgba(38, 53, 44, 0.06)"
+        soft: "0 18px 48px -20px rgba(36, 41, 35, 0.20)",
+        card: "0 8px 24px -14px rgba(36, 41, 35, 0.18)"
       }
     }
   },

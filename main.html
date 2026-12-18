@@ -4,10 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CareLoop — Clinical Workspace &amp; Elder Focus Care</title>
-  <!-- Load Plus Jakarta Sans & Noto Sans Telugu -->
+  <!-- Load the CareLoop editorial fonts and Indian-script fallbacks. -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Telugu:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Noto+Sans+Bengali:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Sans+Kannada:wght@400;500;600;700&family=Noto+Sans+Malayalam:wght@400;500;600;700&family=Noto+Sans+Tamil:wght@400;500;600;700&family=Noto+Sans+Telugu:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
@@ -25,7 +25,7 @@
             emergency: '#B42318',
           },
           fontFamily: {
-            sans: ['"Plus Jakarta Sans"', '"Noto Sans Telugu"', 'sans-serif'],
+            sans: ['"Plus Jakarta Sans"', '"Noto Sans Telugu"', '"Noto Sans Devanagari"', '"Noto Sans Tamil"', '"Noto Sans Kannada"', '"Noto Sans Malayalam"', '"Noto Sans Bengali"', 'sans-serif'],
           },
           boxShadow: {
             soft: '0 10px 30px -5px rgba(38, 53, 44, 0.08)',
@@ -73,13 +73,13 @@
     <!-- FIXED 260PX LEFT NAVIGATION RAIL (Desktop) -->
     <aside class="hidden lg:flex lg:w-[265px] lg:flex-col lg:fixed lg:inset-y-0 bg-primary text-pure z-30 shadow-soft">
       <!-- Brand Header -->
-      <div class="px-6 py-6 border-b border-secondary/30 flex items-center gap-6">
-        <div class="w-20 h-20 rounded-2xl bg-pure flex items-center justify-center shrink-0">
+      <div class="min-w-0 px-5 py-5 border-b border-secondary/30 flex items-center gap-3">
+        <div class="w-16 h-16 rounded-2xl bg-pure flex items-center justify-center shrink-0">
           <img src="/careloop-logo-v3.png" alt="CareLoop" class="h-full w-full scale-125 object-contain" />
         </div>
-        <div>
-          <span class="text-2xl font-extrabold tracking-tight text-pure block leading-none">CareLoop</span>
-          <span class="text-xs font-semibold text-sage block mt-1">Clinical Family Sync</span>
+        <div class="min-w-0 flex-1">
+          <span class="text-xl font-extrabold tracking-tight text-pure block leading-none whitespace-nowrap">CareLoop</span>
+          <span class="text-[10px] font-semibold text-sage block mt-1 leading-tight whitespace-nowrap">Clinical Family Sync</span>
         </div>
       </div>
 
@@ -89,6 +89,7 @@
 
         <button
           id="navOverview"
+          aria-current="location"
           onclick="switchWorkspaceTab('overview')"
           class="w-full flex items-center gap-3 px-4 py-3.5 rounded-2xl font-bold text-base bg-pure text-darkgreen shadow-sm transition text-left"
         >
@@ -98,13 +99,24 @@
             <rect x="14" y="14" width="7" height="7" rx="1.5" />
             <rect x="3" y="14" width="7" height="7" rx="1.5" />
           </svg>
-          <span>Dashboard Overview</span>
+          <span>Overview</span>
         </button>
 
         <div id="patientNavList" class="space-y-1.5"></div>
 
+        <button
+          id="navMedicines"
+          onclick="switchWorkspaceTab('medicines')"
+          class="w-full flex items-center gap-3 px-4 py-3 rounded-2xl font-bold text-sm text-pure hover:bg-hovergreen transition text-left"
+        >
+          <svg class="w-5 h-5 text-sage shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+            <path d="M4 7h16M4 12h16M4 17h10" /><rect x="3" y="3" width="18" height="18" rx="3" />
+          </svg>
+          <span>Medicines</span>
+        </button>
+
         <div class="pt-3 pb-1">
-          <p class="px-3 text-[11px] font-extrabold uppercase tracking-wider text-sage/80 mb-2">Safety &amp; Emergency</p>
+          <p class="px-3 text-[11px] font-extrabold uppercase tracking-wider text-sage/80 mb-2">Care tools</p>
         </div>
 
         <button
@@ -116,7 +128,7 @@
             <svg class="w-5 h-5 text-sage shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
               <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" />
             </svg>
-            <span>AI Rx Categorizer</span>
+            <span>Prescription helper</span>
           </span>
           <span class="bg-sage text-darkgreen text-[10px] font-extrabold px-2 py-0.5 rounded-md">AI</span>
         </button>
@@ -132,22 +144,9 @@
             <rect x="14" y="14" width="7" height="7" />
             <rect x="3" y="14" width="7" height="7" />
           </svg>
-          <span>Health Vault &amp; ER QR</span>
+          <span>Medical QR pass</span>
         </button>
 
-        <!-- Highlighted Transition Trigger to Layout 3 (Elder Focus View) -->
-        <div class="pt-4">
-          <button
-            onclick="openElderFocusLayout(0)"
-            class="w-full bg-cream hover:bg-sage text-darkgreen border-2 border-secondary font-extrabold text-sm px-4 py-4 rounded-2xl shadow-md transition active:scale-95 flex items-center justify-between"
-          >
-            <span class="flex items-center gap-2.5">
-              <span class="w-2.5 h-2.5 rounded-full bg-primary"></span>
-              <span>Elder Focus View</span>
-            </span>
-            <span class="text-primary font-extrabold">Open →</span>
-          </button>
-        </div>
       </nav>
 
       <!-- Sidebar Footer -->
@@ -176,15 +175,15 @@
           
           <!-- Mobile Brand Mark + Patient Selector -->
           <div class="flex items-center gap-2.5 flex-wrap">
-            <div class="lg:hidden flex items-center gap-4 mr-1">
-              <div class="w-20 h-20 rounded-xl bg-white flex items-center justify-center">
+            <div class="lg:hidden flex items-center gap-2 sm:gap-4 mr-1">
+              <div class="w-12 h-12 sm:w-16 sm:h-16 rounded-xl bg-white flex items-center justify-center">
                 <img src="/careloop-logo-v3.png" alt="CareLoop" class="h-full w-full scale-125 object-contain" />
               </div>
               <span class="font-extrabold text-lg text-darkgreen">CareLoop</span>
             </div>
 
             <!-- Select Patient Dropdown -->
-            <div class="flex items-center gap-2 bg-pure border border-secondary/60 rounded-full px-4 py-2 shadow-sm transition hover:border-primary/60 focus-within:ring-2 focus-within:ring-primary/20">
+            <div class="patient-selector flex items-center gap-2 bg-pure border border-secondary/60 rounded-full px-4 py-2 shadow-sm transition hover:border-primary/60 focus-within:ring-2 focus-within:ring-primary/20">
               <label for="patientSelect" class="text-xs font-extrabold uppercase tracking-wider text-primary hidden sm:inline">Patient:</label>
               <div class="relative inline-flex items-center">
                 <select
@@ -203,34 +202,22 @@
 
           <!-- Right Action Controls -->
           <div class="flex items-center gap-2 sm:gap-3">
-            <!-- Text Size Toggle -->
-            <button
-              onclick="toggleTextSize()"
-              class="bg-pure border-2 border-primary text-darkgreen hover:bg-sage font-bold px-3 py-2 rounded-xl text-xs sm:text-sm transition flex items-center gap-1.5 min-h-[42px]"
-              title="Adjust text size"
-            >
-              <svg class="w-4 h-4 text-primary shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
-                <path d="M4 7V4h16v3M9 20h6M12 4v16" />
-              </svg>
-              <span id="textSizeLabel">Normal</span>
-            </button>
-
-            <!-- + Add Medicine Strip Modal Button -->
-            <button
-              onclick="openAddStripModal()"
-              class="hidden sm:flex bg-pure hover:bg-sage text-darkgreen border-2 border-primary font-bold px-3.5 py-2 rounded-xl text-sm transition items-center gap-1.5 min-h-[42px]"
-            >
-              <span>+ Add Strip</span>
-            </button>
-
-            <!-- Primary CTA: Open Layout 3 (Elder Focus View) -->
-            <button
-              onclick="openElderFocusLayout(0)"
-              class="bg-primary hover:bg-hovergreen text-pure font-extrabold px-4 py-2.5 rounded-xl text-xs sm:text-sm shadow-sm transition active:scale-95 flex items-center gap-2 min-h-[42px]"
-            >
-              <span>Open Elder Focus View</span>
-              <span aria-hidden="true">→</span>
-            </button>
+            <details class="session-options relative">
+              <summary onclick="toggleWorkspaceDisplayMenu(event)" class="flex min-h-[42px] cursor-pointer items-center gap-2 rounded-xl border border-secondary/60 bg-pure px-3 py-2 text-sm font-bold text-darkgreen">
+                <span aria-hidden="true">Aa</span>
+                <span>Display</span>
+              </summary>
+              <div class="legacy-options-panel absolute right-0 top-full z-30 mt-2 min-w-48 rounded-2xl border border-secondary/50 bg-pure p-2 shadow-soft">
+                <button
+                  onclick="toggleTextSize()"
+                  class="session-option-button"
+                  title="Adjust text size"
+                >
+                  <span>Text size</span>
+                  <span id="textSizeLabel">Normal</span>
+                </button>
+              </div>
+            </details>
           </div>
 
         </div>
@@ -259,97 +246,98 @@
           </button>
         </div>
 
-        <!-- LIGHT SAGE HERO SUMMARY BANNER (#EAF2E8) -->
-        <section class="bg-sage rounded-3xl p-5 sm:p-7 border border-secondary/50 shadow-card">
-          <div class="flex flex-col md:flex-row md:items-center justify-between gap-5">
-            <div class="space-y-2 max-w-2xl">
-              <div class="inline-flex items-center gap-2 bg-pure px-3 py-1 rounded-full border border-secondary/50">
-                <span class="w-2 h-2 rounded-full bg-primary"></span>
-                <span class="text-xs font-extrabold text-primary">CareLoop patient workspace</span>
-              </div>
-              <h1 id="workspaceHeading" class="text-2xl sm:text-3xl font-extrabold text-darkgreen tracking-tight">
-                Patient care overview
-              </h1>
-              <p class="text-sm sm:text-base text-darkgreen/85 leading-relaxed">
-                Track daily tablet-strip confirmations or switch to <strong>Elder Focus View</strong> for an oversized, zero-clutter parent screen.
-              </p>
+        <section id="sectionOverview" class="workspace-view space-y-5" aria-labelledby="workspaceHeading">
+          <header class="workspace-page-heading">
+            <div>
+              <p class="workspace-eyebrow">Care overview</p>
+              <h1 id="workspaceHeading" class="text-3xl sm:text-4xl text-darkgreen">Patient care overview</h1>
+              <p class="mt-2 text-sm text-darkgreen/75">Today, at a glance.</p>
             </div>
+          </header>
 
-            <!-- Live Adherence & Simulation Controls -->
-            <div class="bg-pure rounded-2xl p-4 border border-secondary/50 flex flex-col sm:flex-row md:flex-col items-stretch sm:items-center md:items-end justify-between gap-3 shrink-0">
-              <div class="text-left md:text-right">
-                <span class="text-xs font-bold text-darkgreen/75 block">Today's Adherence</span>
-                <span id="workspaceAdherenceStat" class="text-2xl font-extrabold text-primary tabular-nums">No dose records</span>
-              </div>
-              <div class="flex flex-wrap gap-2">
-                <button
-                  onclick="openElderFocusLayout(0)"
-                  class="bg-primary hover:bg-hovergreen text-pure font-bold text-xs px-3.5 py-2 rounded-xl transition"
-                >
-                  Elder Focus Mode →
-                </button>
+          <section class="overview-safety" aria-label="Patient safety information">
+            <div class="overview-allergy">
+              <span class="workspace-eyebrow">Allergy information</span>
+              <p id="overviewAllergies" class="safety-allergy-value">Allergy information not provided</p>
+            </div>
+            <details class="overview-emergency-details">
+              <summary>Emergency profile</summary>
+              <p id="overviewBlood">Blood: O+ve &bull; BP &amp; Sugar</p>
+            </details>
+          </section>
+
+          <section class="overview-today" aria-labelledby="overviewTodayTitle">
+            <div class="overview-section-heading">
+              <div>
+                <p class="workspace-eyebrow">Care plan</p>
+                <h2 id="overviewTodayTitle">Today's medicines</h2>
               </div>
             </div>
-          </div>
+            <div class="overview-day-status">
+              <div>
+                <span class="workspace-eyebrow">Dose progress</span>
+                <p id="workspaceAdherenceStat" aria-live="polite">No dose records</p>
+              </div>
+              <button
+                id="openElderFocusButton"
+                type="button"
+                onclick="openElderFocusLayout(0)"
+                class="overview-primary-action"
+              >
+                Open Elder Focus View <span aria-hidden="true">&rarr;</span>
+              </button>
+            </div>
+            <div id="overviewTodayList" class="overview-medicine-list" aria-live="polite">
+              <p class="text-sm text-darkgreen/70">Select a patient to see their medication schedule.</p>
+            </div>
+            <details id="overviewMoreMedicines" class="overview-secondary hidden">
+              <summary>Other medicines <span id="overviewOtherMedicinesCount" class="details-summary-value"></span></summary>
+              <div id="overviewOtherMedicinesList" class="overview-medicine-list overview-other-medicines"></div>
+              <button type="button" onclick="switchWorkspaceTab('medicines')" class="overview-more-link">Open full schedule <span aria-hidden="true">&rarr;</span></button>
+            </details>
+          </section>
+
+          <details id="overviewRefillDetails" class="overview-secondary">
+            <summary>Medication supply <span class="details-summary-value" id="overviewRefillTitle">No patient selected</span></summary>
+            <div class="overview-secondary-content">
+              <p id="overviewRefillSub">Patient medication stock will appear here.</p>
+              <button type="button" onclick="switchWorkspaceTab('vault')" class="text-link">Open refill and QR tools <span aria-hidden="true">&rarr;</span></button>
+            </div>
+          </details>
         </section>
 
-        <!-- ==================== SECTION A: OVERVIEW & MEDICATION STRIP SCHEDULE ==================== -->
-        <div id="sectionOverview" class="space-y-6">
-          
-          <!-- 3-Card Summary Row -->
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div class="bg-pure rounded-3xl p-5 border border-secondary/40 shadow-card">
-              <span class="text-xs font-extrabold uppercase tracking-wider text-primary">Strip Refill Monitor</span>
-              <p id="overviewRefillTitle" class="text-xl font-extrabold text-darkgreen mt-1 tabular-nums">No patient selected</p>
-              <p id="overviewRefillSub" class="text-xs sm:text-sm text-darkgreen/80 mt-1">Patient medication stock will appear here.</p>
-            </div>
+        <section id="sectionTools" class="workspace-view hidden space-y-5" aria-labelledby="toolsHeading">
+          <header class="workspace-page-heading">
+            <div><p class="workspace-eyebrow">Care tools</p><h1 id="toolsHeading" class="text-3xl sm:text-4xl text-darkgreen">More tools</h1><p class="mt-2 text-sm text-darkgreen/75">Choose a task to continue.</p></div>
+          </header>
+          <nav class="tools-destination-list" aria-label="Care tools">
+            <button type="button" onclick="switchWorkspaceTab('ai')"><span><strong>Prescription helper</strong><small>Review a prescription and prepare categorized medicines.</small></span><span aria-hidden="true">&rarr;</span></button>
+            <button type="button" onclick="switchWorkspaceTab('vault')"><span><strong>Medical QR and refills</strong><small>Create a time-limited medical handoff or manage low stock.</small></span><span aria-hidden="true">&rarr;</span></button>
+          </nav>
+        </section>
 
-            <div class="bg-pure rounded-3xl p-5 border border-secondary/40 shadow-card">
-              <span class="text-xs font-extrabold uppercase tracking-wider text-primary">Allergy Status</span>
-              <p id="overviewAllergies" class="text-xl font-extrabold text-emergency mt-1">Allergy information not provided</p>
+        <section id="sectionMedicines" class="workspace-view hidden space-y-5" aria-labelledby="medicinesHeading">
+          <header class="workspace-page-heading">
+            <div>
+              <p class="workspace-eyebrow">Care plan</p>
+              <h1 id="medicinesHeading" class="text-3xl sm:text-4xl text-darkgreen">Medication schedule</h1>
+              <p class="mt-2 text-sm text-darkgreen/75">Review today's doses, stock and medicine details.</p>
             </div>
-
-            <div class="bg-pure rounded-3xl p-5 border border-secondary/40 shadow-card">
-              <span class="text-xs font-extrabold uppercase tracking-wider text-primary">Emergency Profile</span>
-              <p id="overviewBlood" class="text-xl font-extrabold text-darkgreen mt-1">Blood: O+ve • BP &amp; Sugar</p>
-              <button onclick="switchWorkspaceTab('vault')" class="text-xs sm:text-sm font-extrabold text-primary underline mt-1">
-                Generate 30-Min ER QR Pass →
-              </button>
-              <button type="button" data-open-er-qr-scanner class="block text-xs sm:text-sm font-extrabold text-primary underline mt-1">
-                Scan ER QR Pass
-              </button>
-            </div>
-          </div>
-
+            <button type="button" onclick="openAddStripModal()" class="bg-primary hover:bg-hovergreen text-pure font-bold px-4 py-3 rounded-xl">+ Add medicine</button>
+          </header>
           <!-- Daily Tablet Strip Schedule List -->
-          <div class="bg-pure rounded-3xl p-5 sm:p-7 border border-secondary/40 shadow-card">
-            <div class="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-sage">
-              <div>
-                <h2 class="text-xl sm:text-2xl font-extrabold text-darkgreen">Daily Tablet-Strip Schedule</h2>
-                <p class="text-sm text-darkgreen/80">Grouped by AI therapeutic category to prevent duplicate active salts.</p>
+          <div class="medicine-schedule-panel bg-pure rounded-3xl p-5 sm:p-7 border border-secondary/40 shadow-card">
+            <details id="medicationFilterDetails" class="medication-filters">
+              <summary>Filter by category <span id="categoryFilterSummary">All medicines</span></summary>
+              <div id="categoryFilterBar" class="flex items-center gap-2 overflow-x-auto">
+                <!-- Populated by JavaScript -->
               </div>
-              <div class="flex flex-wrap gap-2">
-                <button
-                  onclick="switchWorkspaceTab('ai')"
-                  class="bg-sage hover:bg-secondary/40 text-darkgreen border border-primary font-bold text-sm px-4 py-2.5 rounded-xl transition"
-                >
-                  AI Categorize Rx
-                </button>
-                <button
-                  onclick="openAddStripModal()"
-                  class="bg-primary hover:bg-hovergreen text-pure font-bold text-sm px-4 py-2.5 rounded-xl transition"
-                >
-                  + Add Medicine Strip
-                </button>
-              </div>
-            </div>
+            </details>
 
-            <!-- Therapeutic Category Filter Pills -->
-            <div id="categoryFilterBar" class="flex items-center gap-2 overflow-x-auto pb-4 mb-2">
-              <!-- Populated by JavaScript -->
+            <div class="medicine-schedule-heading">
+              <h2>Scheduled medicines</h2>
+              <p id="medicationCountSummary" aria-live="polite"></p>
             </div>
-
-            <!-- Dynamic Medication Strip Cards Container -->
             <div id="medicationListContainer" class="grid grid-cols-1 md:grid-cols-2 gap-4">
               <!-- Populated by JavaScript -->
             </div>
@@ -369,9 +357,10 @@
               >Next 3</button>
             </nav>
           </div>
+        </section>
 
-          <!-- ==================== AI TABLET CATEGORIZER & DUPLICATE SALT GUARD ==================== -->
-          <section id="sectionAiCategorizer" class="bg-pure rounded-3xl p-5 sm:p-7 border-2 border-primary/60 shadow-card space-y-5">
+        <!-- ==================== AI TABLET CATEGORIZER & DUPLICATE SALT GUARD ==================== -->
+          <section id="sectionAiCategorizer" hidden class="workspace-view hidden bg-pure rounded-3xl p-5 sm:p-7 border-2 border-primary/60 shadow-card space-y-5" aria-labelledby="aiWorkspaceHeading">
             <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-sage">
               <div class="flex items-start sm:items-center gap-3.5">
                 <div class="w-12 h-12 rounded-2xl bg-sage flex items-center justify-center shrink-0">
@@ -381,7 +370,7 @@
                 </div>
                 <div>
                   <div class="flex items-center gap-2 flex-wrap">
-                    <h2 class="text-xl sm:text-2xl font-extrabold text-darkgreen">AI Tablet Categorizer &amp; Duplicate Salt Guard</h2>
+                    <h1 id="aiWorkspaceHeading" class="text-xl sm:text-2xl font-extrabold text-darkgreen">Review a prescription</h1>
                     <span class="bg-sage text-primary text-xs font-extrabold px-2.5 py-0.5 rounded-full border border-secondary/50">Gemini Clinical AI</span>
                   </div>
                   <p class="text-sm text-darkgreen/80 mt-0.5">
@@ -392,8 +381,9 @@
             </div>
 
             <!-- Prescription entry and photo upload -->
-            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-              <div class="lg:col-span-6 space-y-3">
+            <div class="grid grid-cols-1 gap-5">
+              <div class="space-y-3">
+                <p class="workspace-eyebrow">1 · Add prescription</p>
                 <label for="aiPrescriptionInput" class="block text-xs font-extrabold uppercase tracking-wider text-darkgreen">
                   Paste Doctor's Prescription or Tablet Names
                 </label>
@@ -404,15 +394,19 @@
                   class="w-full bg-cream border-2 border-secondary/70 focus:border-primary rounded-2xl p-3.5 text-sm font-bold text-darkgreen"
                 ></textarea>
 
-                <div class="rounded-2xl border border-secondary/60 bg-cream p-3 space-y-2">
-                  <label class="flex items-center justify-center gap-2 rounded-xl bg-sage px-4 py-3 text-sm font-extrabold text-darkgreen cursor-pointer hover:bg-secondary/40">
+                <div class="flex flex-wrap items-center gap-3">
+                  <label class="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border border-secondary/60 bg-pure px-4 py-3 text-sm font-extrabold text-darkgreen hover:bg-sage">
                     <span>Upload or photograph a doctor's prescription</span>
                     <input id="aiPrescriptionPhotoInput" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onchange="scanAiPrescriptionPhoto(event)" class="hidden" />
                   </label>
-                  <img id="aiPrescriptionPhotoPreview" alt="Uploaded prescription preview" class="hidden max-h-40 w-full rounded-xl bg-pure object-contain" />
-                  <p id="aiPrescriptionPhotoStatus" class="hidden text-xs font-bold text-darkgreen" role="status"></p>
-                  <p class="text-[11px] leading-relaxed text-darkgreen/65">The photo is read into the prescription box, then analyzed. Check all recognized medicine names and directions before adding them.</p>
+                  <p class="text-xs text-darkgreen/70">Paste text or upload a clear photo.</p>
                 </div>
+                <img id="aiPrescriptionPhotoPreview" alt="Uploaded prescription preview" class="hidden max-h-40 w-full rounded-xl bg-cream object-contain" />
+                <p id="aiPrescriptionPhotoStatus" class="care-progress-status hidden text-xs font-bold text-darkgreen" role="status"></p>
+                <details class="text-xs text-darkgreen/70">
+                  <summary class="w-fit cursor-pointer font-bold text-primary">Photo and review guidance</summary>
+                  <p class="mt-2 max-w-3xl leading-relaxed">The photo is read into the prescription box, then analyzed. Check all recognized medicine names and directions against the original before saving.</p>
+                </details>
 
                 <button
                   id="analyzeAiBtn"
@@ -429,18 +423,17 @@
               </div>
 
               <!-- Structured AI Output Panel -->
-              <div class="lg:col-span-6 bg-cream rounded-2xl p-4 sm:p-5 border border-secondary/60 flex flex-col justify-between space-y-4">
+              <div id="aiResultsPanel" class="hidden bg-cream rounded-2xl p-4 sm:p-5 border border-secondary/60 space-y-4">
                 <div id="aiAnalysisHeader" class="flex items-center justify-between gap-2">
-                  <span class="text-xs font-extrabold uppercase tracking-wider text-primary">AI Categorization &amp; Duplication Report</span>
+                  <div>
+                    <p class="workspace-eyebrow">2 · Review results</p>
+                    <span class="text-sm font-extrabold text-darkgreen">Check medicines and directions</span>
+                  </div>
                   <span id="aiAnalysisBadge" class="bg-sage text-darkgreen text-xs font-extrabold px-2.5 py-1 rounded-lg">Ready to Scan</span>
                 </div>
 
                 <!-- Dynamic AI Results Cards -->
-                <div id="aiAnalysisResults" class="space-y-3">
-                  <div class="bg-pure rounded-2xl p-4 border border-secondary/50 text-sm text-darkgreen/85">
-                    Select a patient and analyze only their prescription. Verify AI output against the original before saving.
-                  </div>
-                </div>
+                <div id="aiAnalysisResults" class="care-progress-status space-y-3" aria-live="polite"></div>
 
                 <!-- Action Bar after AI Analysis -->
             <div id="aiActionFooter" class="hidden pt-2 border-t border-secondary/40 flex flex-wrap items-center justify-between gap-2">
@@ -458,55 +451,58 @@
       </section>
 
       <!-- ==================== HEALTH VAULT QR ==================== -->
-      <div class="grid grid-cols-1 gap-5">
-        <!-- Health Vault & Expiring 30-Min ER QR Pass -->
-        <section id="sectionVault" class="bg-pure rounded-3xl p-5 sm:p-6 border border-secondary/40 shadow-card flex flex-col justify-between space-y-4">
-          <div class="space-y-3">
-            <div class="flex items-center justify-between gap-2">
-              <div class="flex items-center gap-2.5">
-                <div class="w-10 h-10 rounded-xl bg-sage flex items-center justify-center shrink-0">
-                  <svg class="w-5 h-5 text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
-                    <rect x="3" y="3" width="7" height="7" />
-                    <rect x="14" y="3" width="7" height="7" />
-                    <rect x="14" y="14" width="7" height="7" />
-                    <rect x="3" y="14" width="7" height="7" />
-                  </svg>
-                </div>
-                <div>
-                  <h2 class="text-lg font-extrabold text-darkgreen">Expiring ER QR Pass</h2>
-                  <p class="text-xs text-darkgreen/75">Privacy-safe hospital handoff</p>
-                </div>
-              </div>
-              <span id="qrTimerText" class="max-w-40 text-right text-xs font-extrabold text-primary" role="status" aria-live="polite">
-                Generate a pass to start the 30-minute expiry.
-              </span>
-            </div>
-
-            <div class="bg-cream rounded-2xl p-4 border border-secondary/50 flex items-center gap-4">
-              <div id="qrCodePreviewMount" class="shrink-0 rounded-xl bg-white p-3"></div>
-              <div class="space-y-1">
-                <span class="text-xs font-extrabold text-primary uppercase">30-Min Read-Only Token</span>
-                <p class="text-xs text-darkgreen/85">Shares only a read-only medical summary. The signed link expires after 30 minutes.</p>
-                <p id="qrPassStatus" class="text-xs font-bold text-darkgreen/80" role="status" aria-live="polite"></p>
-              </div>
-            </div>
+      <section id="sectionVault" hidden class="workspace-view hidden space-y-5" aria-labelledby="qrWorkspaceHeading">
+        <header class="workspace-page-heading">
+          <div>
+            <p class="workspace-eyebrow">Care handoff</p>
+            <h1 id="qrWorkspaceHeading" class="text-3xl sm:text-4xl text-darkgreen">Medical QR handoff</h1>
+            <p class="mt-2 text-sm text-darkgreen/75">Share a read-only medical summary with a care team.</p>
           </div>
+        </header>
 
-          <div class="space-y-2">
+        <section class="qr-handoff-panel" aria-label="Secure medical QR pass">
+          <div class="qr-handoff-intro">
+            <p class="workspace-eyebrow">Private and time-limited</p>
+            <h2>One secure pass, ready when needed.</h2>
+            <p>Only a read-only medical summary is shared. The signed link expires automatically after 30 minutes.</p>
             <button
+              id="qrGeneratePassButton"
               type="button"
               onclick="refreshErQrPass()"
-              class="w-full rounded-2xl border border-primary bg-sage px-4 py-3 text-xs font-extrabold text-darkgreen transition hover:bg-secondary/40 sm:text-sm"
+              aria-describedby="qrPassStatus"
+              class="qr-generate-button"
             >
-              Generate / Refresh 30-Minute Pass
+              Generate secure pass <span aria-hidden="true">&rarr;</span>
             </button>
+            <p id="qrPassStatus" class="qr-pass-status care-progress-status" role="status" aria-live="polite"></p>
+          </div>
+
+          <section id="qrPassPreview" class="qr-pass-preview hidden" hidden aria-label="Generated medical QR pass">
+            <div class="qr-pass-preview-heading">
+              <div>
+                <p class="workspace-eyebrow">Pass active</p>
+                <h2>Show this code to the care team</h2>
+              </div>
+              <span id="qrTimerText" role="status" aria-live="polite"></span>
+            </div>
+            <div class="qr-code-stage">
+              <div id="qrCodePreviewMount" class="qr-code-mount"></div>
+              <p>Read-only access · expires automatically</p>
+            </div>
             <button
+              id="enlargeQrButton"
               type="button"
               onclick="openFullscreenQR()"
-              class="w-full bg-primary hover:bg-hovergreen text-pure font-extrabold text-xs sm:text-sm py-3 px-4 rounded-2xl transition min-h-[44px]"
+              hidden
+              class="qr-enlarge-button"
             >
-              Enlarge QR for Doctor Scan
+              Enlarge QR for scanning
             </button>
+          </section>
+        </section>
+
+        <details class="qr-secondary-actions">
+          <summary>More options <span>Refills and QR scanning</span></summary>
             <button
               id="reorderBtn"
               type="button"
@@ -523,43 +519,24 @@
             >
               Scan ER QR Pass
             </button>
-          </div>
-        </section>
-
-      </div>
-
-    </div>
+        </details>
   </main>
 </div>
 
 <!-- STICKY MOBILE BOTTOM THUMB BAR (For Layout 4 on Mobile Screens) -->
     <nav aria-label="Mobile Workspace Bar" class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-cream/95 backdrop-blur-md border-t border-secondary/50 px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] shadow-soft">
-      <div class="grid grid-cols-3 gap-1.5 max-w-md mx-auto">
-        <button onclick="switchWorkspaceTab('overview')" class="flex flex-col items-center justify-center py-1.5 rounded-xl text-darkgreen hover:bg-sage">
-          <svg class="w-5 h-5 text-primary mb-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-            <rect x="3" y="3" width="7" height="7" rx="1" />
-            <rect x="14" y="3" width="7" height="7" rx="1" />
-            <rect x="14" y="14" width="7" height="7" rx="1" />
-            <rect x="3" y="14" width="7" height="7" rx="1" />
-          </svg>
-          <span class="text-[11px] font-extrabold">Workspace</span>
+      <div class="grid grid-cols-4 gap-1 max-w-xl mx-auto">
+        <button id="mobileNavOverview" aria-current="location" onclick="switchWorkspaceTab('overview')" class="mobile-workspace-link">
+          <span aria-hidden="true">&#8962;</span><span>Overview</span>
         </button>
-
-        <button onclick="openElderFocusLayout(0)" class="flex flex-col items-center justify-center py-1.5 rounded-xl bg-primary text-pure shadow-sm">
-          <svg class="w-5 h-5 text-pure mb-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-            <circle cx="12" cy="8" r="4" />
-            <path d="M6 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2" />
-          </svg>
-          <span class="text-[11px] font-extrabold">Elder View</span>
+        <button id="mobileNavMedicines" onclick="switchWorkspaceTab('medicines')" class="mobile-workspace-link">
+          <span aria-hidden="true">&#10010;</span><span>Medicines</span>
         </button>
-
-        <button onclick="openEmergencyModal()" title="Requests a caretaker call when configured; no ambulance is dispatched." class="flex flex-col items-center justify-center py-1.5 rounded-xl bg-emergency text-pure shadow-sm">
-          <svg class="w-5 h-5 text-pure mb-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
-            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
-            <line x1="12" y1="9" x2="12" y2="13" />
-            <line x1="12" y1="17" x2="12.01" y2="17" />
-          </svg>
-          <span class="text-[11px] font-extrabold">Call Guide</span>
+        <button id="mobileNavTools" onclick="switchWorkspaceTab('tools')" class="mobile-workspace-link">
+          <span aria-hidden="true">&#8942;</span><span>More</span>
+        </button>
+        <button id="mobileNavEmergency" onclick="openEmergencyModal()" title="Requests a caretaker call; this does not contact emergency services." class="mobile-workspace-link mobile-emergency-link">
+          <span aria-hidden="true">&#9888;</span><span>Call Guide</span>
         </button>
       </div>
     </nav>
@@ -574,6 +551,17 @@
     <!-- Single-Column Centered Focus Card Container -->
     <main class="flex-1 px-4 py-6 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:py-8 flex flex-col justify-center">
       <div class="max-w-lg w-full mx-auto space-y-5">
+
+        <div id="focusGuideReturn" class="hidden">
+          <button
+            type="button"
+            onclick="returnToGuideWorkspace()"
+            class="inline-flex min-h-11 items-center gap-2 rounded-xl border border-secondary/60 bg-pure px-4 py-2.5 text-sm font-bold text-darkgreen hover:bg-sage"
+          >
+            <span aria-hidden="true">&larr;</span>
+            Back to Patient Guide
+          </button>
+        </div>
 
         <!-- Parent Greeting Header -->
         <div class="bg-sage rounded-3xl p-4 sm:p-5 border border-secondary/50 flex items-center justify-between">
@@ -729,19 +717,20 @@
   <!-- ========================================================================= -->
 
   <!-- Add Medicine Strip Modal -->
-  <div id="addStripModal" class="hidden fixed inset-0 z-50 bg-darkgreen/65 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-    <div class="bg-pure rounded-3xl max-w-md w-full p-6 shadow-2xl border-2 border-primary space-y-4 my-auto">
+  <div id="addStripModal" class="care-legacy-modal hidden fixed inset-0 z-50 bg-darkgreen/65 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+    <div class="care-legacy-modal-panel add-strip-modal-panel bg-pure rounded-3xl max-w-xl w-full p-4 sm:p-6 shadow-2xl border border-primary/50 space-y-4 my-auto">
       <div class="flex items-center justify-between">
         <div>
-          <h3 class="text-xl font-extrabold text-darkgreen">Add Tablet Strip</h3>
-          <p class="text-xs font-bold text-primary">Scan a strip or prescription, then review before saving</p>
+          <p class="workspace-eyebrow">Medication</p>
+          <h3 class="text-2xl font-extrabold text-darkgreen">Add medicine</h3>
+          <p class="text-xs text-darkgreen/70">Scan a photo, then review what was found.</p>
         </div>
-        <button onclick="closeAddStripModal()" class="text-darkgreen font-extrabold text-lg px-2.5 py-1 rounded-xl hover:bg-sage">✕</button>
+        <button type="button" aria-label="Close add medicine" onclick="closeAddStripModal()" class="text-darkgreen font-extrabold text-lg px-2.5 py-1 rounded-xl hover:bg-sage">✕</button>
       </div>
 
-      <div class="rounded-2xl border border-secondary/60 bg-cream p-3 space-y-2">
+      <div class="add-strip-scan-flow rounded-2xl border border-secondary/60 bg-cream p-3 space-y-2">
         <label class="block text-xs font-extrabold text-darkgreen">
-          What is in this photo?
+          Photo type
           <select id="addStripPhotoKind" class="mt-1 w-full rounded-lg border border-secondary/70 bg-pure px-3 py-2 text-sm font-bold">
             <option value="medicine">Medicine strip/package — show this photo in Elder View</option>
             <option value="prescription">Doctor's prescription — scan text only</option>
@@ -754,22 +743,25 @@
         <img id="addStripPhotoPreview" alt="Selected medicine or prescription photo" class="hidden max-h-40 w-full rounded-xl object-contain bg-pure" />
         <p id="addStripScanStatus" class="hidden text-xs font-bold text-darkgreen" role="status"></p>
         <details id="addStripRecognizedDetails" class="hidden text-xs text-darkgreen">
-          <summary class="cursor-pointer font-extrabold">Review text read from the photo</summary>
+          <summary class="cursor-pointer font-bold text-primary">View text read from photo</summary>
           <pre id="addStripRecognizedText" class="mt-2 whitespace-pre-wrap rounded-xl bg-pure p-3 font-sans"></pre>
         </details>
-        <div id="addStripScanResults" class="hidden space-y-2">
-          <p id="addStripScanResultsHeading" class="text-xs font-extrabold text-darkgreen"></p>
-          <div id="addStripScanEntries" class="max-h-60 space-y-2 overflow-y-auto"></div>
+        <div id="addStripScanResults" class="hidden space-y-3">
+          <p id="addStripScanResultsHeading" class="text-sm font-extrabold text-darkgreen"></p>
+          <div id="addStripScanEntries" class="divide-y divide-secondary/50"></div>
           <button type="button" onclick="saveScannedMedicines()" class="w-full rounded-xl bg-primary px-4 py-3 text-sm font-extrabold text-pure hover:bg-hovergreen">
             Add selected medicines &amp; sync
           </button>
         </div>
-        <p class="text-[11px] leading-relaxed text-darkgreen/70">Verify medicine names and directions against the prescription before saving.</p>
+        <p class="text-[11px] leading-relaxed text-darkgreen/70">Always verify the medicine and directions against the original before saving.</p>
       </div>
 
+      <details id="manualMedicineDetails" class="manual-medicine-details">
+        <summary>Enter medicine manually <span>Alternative</span></summary>
+        <div class="manual-medicine-content">
       <div class="space-y-3">
         <div>
-          <label class="block text-xs font-extrabold uppercase text-darkgreen mb-1">Medicine Name</label>
+          <label for="newMedName" class="block text-xs font-extrabold uppercase text-darkgreen mb-1">Medicine Name</label>
           <div class="flex gap-2">
             <input
               id="newMedName"
@@ -790,7 +782,7 @@
         </div>
 
         <!-- Live AI Auto-Categorization & Duplicate Salt Status Card -->
-        <div id="modalAiStatusBox" class="bg-sage rounded-2xl p-3.5 border border-secondary/60 space-y-1.5">
+        <div id="modalAiStatusBox" class="care-progress-status bg-sage rounded-2xl p-3.5 border border-secondary/60 space-y-1.5" aria-busy="false">
           <div class="flex items-center justify-between gap-2">
             <span id="modalAiCategoryBadge" class="bg-pure text-primary border border-secondary/50 text-xs font-extrabold px-2.5 py-0.5 rounded-lg">
               Category: Auto-Detecting...
@@ -798,6 +790,7 @@
             <span id="modalAiSaltText" class="text-xs font-bold text-darkgreen/85">Type a medicine name</span>
           </div>
           <p id="modalAiWarningText" class="hidden text-xs font-extrabold text-emergency pt-1"></p>
+          <p id="modalAiErrorText" class="hidden text-xs font-bold text-emergency pt-1" role="alert"></p>
         </div>
 
         <details id="addStripAdditionalDetails" class="rounded-xl border border-secondary/60 bg-cream px-3 py-2">
@@ -812,11 +805,11 @@
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div>
-                <label class="block text-xs font-extrabold uppercase text-darkgreen mb-1">AI Category</label>
+                <label for="newMedCategory" class="block text-xs font-extrabold uppercase text-darkgreen mb-1">AI Category</label>
                 <input id="newMedCategory" type="text" placeholder="Auto-filled by AI" class="w-full bg-pure border border-secondary/70 rounded-xl px-3.5 py-2.5 text-sm font-bold text-primary" />
               </div>
               <div>
-                <label class="block text-xs font-extrabold uppercase text-darkgreen mb-1">Time Slot</label>
+                <label for="newMedTime" class="block text-xs font-extrabold uppercase text-darkgreen mb-1">Time Slot</label>
                 <select id="newMedTime" class="w-full bg-pure border border-secondary/70 rounded-xl px-3.5 py-2.5 text-sm font-bold text-darkgreen">
                   <option value="Not specified">Not specified — verify from prescription</option>
                   <option value="Morning">Morning period (exact time not recorded)</option>
@@ -831,7 +824,7 @@
                 <div id="newMedReminderTimes" class="space-y-2">
                   <div class="flex items-center gap-2">
                     <input type="time" step="60" data-medication-reminder-time class="min-w-0 flex-1 rounded-lg border border-secondary/70 bg-cream px-3 py-2 text-sm" aria-label="Daily medication alarm time" />
-                    <button type="button" onclick="this.parentElement.remove()" class="rounded-lg border border-secondary/70 px-3 py-2 text-xs font-bold">Remove</button>
+                    <button type="button" onclick="this.parentElement.remove()" class="care-remove-action rounded-lg border border-emergency px-3 py-2 text-xs font-bold">Remove</button>
                   </div>
                 </div>
                 <button type="button" onclick="addMedicationReminderTime('newMedReminderTimes')" class="text-xs font-extrabold text-primary underline">+ Add another daily time</button>
@@ -842,38 +835,40 @@
                 <p class="text-[11px] leading-relaxed text-darkgreen/70">Only confirmed clock times can create alarms. The patient must enable notifications on their device.</p>
               </div>
               <div class="sm:col-span-2">
-                <label class="block text-xs font-extrabold uppercase text-darkgreen mb-1">Tablets remaining</label>
+                <label for="newMedQuantity" class="block text-xs font-extrabold uppercase text-darkgreen mb-1">Tablets remaining</label>
                 <input id="newMedQuantity" type="number" min="0" max="500" step="1" placeholder="Enter verified count" class="w-full bg-pure border border-secondary/70 rounded-xl px-3.5 py-2.5 text-sm font-bold text-darkgreen" />
                 <p class="mt-1 text-[11px] text-darkgreen/65">Check the actual count.</p>
               </div>
             </div>
 
             <div>
-              <label class="block text-xs font-extrabold uppercase text-darkgreen mb-1">English Dosage Instruction</label>
+              <label for="newMedEnglish" class="block text-xs font-extrabold uppercase text-darkgreen mb-1">English Dosage Instruction</label>
               <input id="newMedEnglish" type="text" placeholder="Auto-filled by AI" class="w-full bg-pure border border-secondary/70 rounded-xl px-3.5 py-2.5 text-sm font-bold text-darkgreen" />
             </div>
             <div>
-              <label class="block text-xs font-extrabold uppercase text-darkgreen mb-1">Telugu Instruction</label>
+              <label for="newMedTelugu" class="block text-xs font-extrabold uppercase text-darkgreen mb-1">Telugu Instruction</label>
               <input id="newMedTelugu" type="text" placeholder="Auto-filled by AI" class="w-full bg-pure border border-secondary/70 rounded-xl px-3.5 py-2.5 text-sm font-bold text-darkgreen" />
             </div>
           </div>
         </details>
       </div>
 
-      <div id="modalActionButtons" class="space-y-2 pt-1">
+      <div id="modalActionButtons" class="care-form-actions space-y-2">
         <button id="saveStripPrimaryBtn" onclick="saveNewMedicineStrip(false)" class="w-full bg-primary hover:bg-hovergreen text-pure font-extrabold py-3.5 rounded-2xl text-base transition">
           Save Categorized Strip &amp; Sync
         </button>
-        <button id="replaceStripModalBtn" onclick="saveNewMedicineStrip(true)" class="hidden w-full bg-pure hover:bg-sage text-darkgreen border-2 border-primary font-extrabold py-3 rounded-2xl text-sm transition">
+        <button id="replaceStripModalBtn" onclick="saveNewMedicineStrip(true)" class="hidden w-full bg-pure hover:bg-red-50 text-emergency border-2 border-emergency font-extrabold py-3 rounded-2xl text-sm transition">
           Replace Existing Duplicate Strip Instead
         </button>
       </div>
+        </div>
+      </details>
     </div>
   </div>
 
   <!-- Fullscreen ER Doctor QR Modal -->
-  <div id="qrFullscreenModal" class="hidden fixed inset-0 z-50 bg-darkgreen/70 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-pure rounded-3xl max-w-sm w-full p-6 text-center shadow-2xl border-2 border-primary space-y-4">
+  <div id="qrFullscreenModal" class="care-legacy-modal hidden fixed inset-0 z-50 bg-darkgreen/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="care-legacy-modal-panel bg-pure rounded-3xl max-w-sm w-full p-6 text-center shadow-2xl border-2 border-primary space-y-4">
       <div class="flex items-center justify-between">
         <span class="text-xs font-extrabold uppercase bg-sage text-primary px-3 py-1 rounded-full">ER Doctor Scan Pass</span>
         <button onclick="closeFullscreenQR()" class="text-darkgreen font-extrabold text-lg px-2.5 py-1 rounded-xl hover:bg-sage">✕</button>
@@ -896,8 +891,8 @@
   </div>
 
   <!-- Elder AI Tablet Strip Scanner Modal -->
-  <div id="elderScannerModal" class="hidden fixed inset-0 z-50 bg-darkgreen/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-    <div class="bg-pure rounded-3xl max-w-md w-full p-5 sm:p-6 shadow-2xl border-2 border-primary space-y-4 my-auto">
+  <div id="elderScannerModal" class="care-legacy-modal hidden fixed inset-0 z-50 bg-darkgreen/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+    <div class="care-legacy-modal-panel elder-scanner-modal-panel bg-pure rounded-3xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-primary/50 space-y-4 my-auto">
       <div class="flex items-center justify-between gap-2">
         <div>
           <span class="text-xs font-extrabold uppercase tracking-wider text-primary block">AI Strip Scanner</span>
@@ -927,7 +922,7 @@
             </svg>
           </div>
           <p class="text-sm font-extrabold text-darkgreen">Hold Tablet Strip in Front of Camera</p>
-          <p class="text-xs text-darkgreen/80">Upload a photo of the actual medicine strip to compare its visible details.</p>
+          <p class="text-xs text-darkgreen/80">Center the strip in the frame and check the label.</p>
         </div>
 
         <!-- Viewfinder Frame Overlay -->
@@ -935,20 +930,23 @@
       </div>
 
       <!-- Camera & File Upload Controls -->
-      <div class="grid grid-cols-2 gap-2.5">
+      <div class="space-y-2.5">
         <button
           type="button"
           id="startCameraBtn"
           onclick="startElderCamera()"
-          class="bg-primary hover:bg-hovergreen text-pure font-extrabold text-xs sm:text-sm py-3 px-3 rounded-xl transition flex items-center justify-center gap-1.5 min-h-[46px]"
+          class="w-full bg-primary hover:bg-hovergreen text-pure font-extrabold text-sm py-3 px-3 rounded-xl transition flex items-center justify-center gap-1.5 min-h-[46px]"
         >
           <span>Start Camera</span>
         </button>
 
-        <label class="bg-pure hover:bg-sage text-darkgreen border-2 border-primary font-extrabold text-xs sm:text-sm py-3 px-3 rounded-xl transition flex items-center justify-center gap-1.5 min-h-[46px] cursor-pointer text-center">
-          <span>Upload Photo</span>
-          <input type="file" accept="image/*" capture="environment" onchange="handleElderStripFileUpload(event)" class="hidden" />
-        </label>
+        <details class="dialog-details">
+          <summary>Use a saved photo instead</summary>
+          <label class="mt-2 block cursor-pointer rounded-xl border border-primary bg-cream px-4 py-3 text-center text-sm font-bold text-darkgreen">
+            Choose a medicine photo
+            <input type="file" accept="image/*" capture="environment" onchange="handleElderStripFileUpload(event)" class="sr-only" />
+          </label>
+        </details>
       </div>
 
       <button
@@ -982,13 +980,80 @@
     }
 
     function showPersistenceError(error) {
-      const banner = document.getElementById("workspaceAlertBanner");
       const title = document.getElementById("workspaceAlertTitle");
       const description = document.getElementById("workspaceAlertDesc");
       if (title) title.textContent = "Could not save your changes";
       if (description) description.textContent = error?.message || "Please check your connection and try again.";
-      banner?.classList.remove("hidden");
+      setWorkspaceAlertVisible(true);
     }
+
+    function setWorkspaceAlertVisible(visible) {
+      const banner = document.getElementById("workspaceAlertBanner");
+      if (!banner) return;
+      window.clearTimeout(workspaceAlertCloseTimer);
+      if (visible) {
+        banner.dataset.alertState = "open";
+        banner.classList.remove("hidden");
+        return;
+      }
+
+      banner.dataset.alertState = "closing";
+      workspaceAlertCloseTimer = window.setTimeout(() => {
+        if (banner.dataset.alertState !== "closing") return;
+        banner.classList.add("hidden");
+        delete banner.dataset.alertState;
+      }, 180);
+    }
+
+    function toggleWorkspaceDisplayMenu(event) {
+      event.preventDefault();
+      const details = event.currentTarget.closest("details");
+      if (!details) return;
+
+      window.clearTimeout(displayMenuCloseTimer);
+      if (details.dataset.menuState === "closing") {
+        details.dataset.menuState = "open";
+        return;
+      }
+
+      if (details.open) {
+        details.dataset.menuState = "closing";
+        displayMenuCloseTimer = window.setTimeout(() => {
+          if (details.dataset.menuState !== "closing") return;
+          details.open = false;
+          delete details.dataset.menuState;
+        }, 240);
+        return;
+      }
+
+      details.dataset.menuState = "open";
+      details.open = true;
+      positionWorkspaceDisplayMenu(details, event.currentTarget);
+    }
+
+    function positionWorkspaceDisplayMenu(details, trigger) {
+      const panel = details.querySelector(".legacy-options-panel");
+      if (!panel || !trigger) return;
+      if (window.matchMedia("(max-width: 640px)").matches) {
+        const rect = trigger.getBoundingClientRect();
+        const panelWidth = Math.min(192, window.innerWidth - 32);
+        const left = Math.max(16, Math.min(rect.right - panelWidth, window.innerWidth - panelWidth - 16));
+        panel.style.position = "fixed";
+        panel.style.left = `${left}px`;
+        panel.style.right = "auto";
+        panel.style.top = `${rect.bottom + 8}px`;
+        panel.style.width = `${panelWidth}px`;
+      } else {
+        panel.removeAttribute("style");
+      }
+    }
+
+    window.addEventListener("resize", () => {
+      const details = document.querySelector(".session-options");
+      if (details && details.open && details.dataset.menuState !== "closing") {
+        positionWorkspaceDisplayMenu(details, details.querySelector("summary"));
+      }
+    });
 
     function escapeHtml(value) {
       return String(value ?? "").replace(/[&<>"']/g, (character) => ({
@@ -1073,6 +1138,11 @@
     let medicationPage = 0;
     const medicationsPerPage = 3;
     let focusMedIndex = 0;
+    let activeWorkspaceTab = "overview";
+    const workspaceScrollPositions = new Map();
+    let displayMenuCloseTimer = null;
+    let workspaceAlertCloseTimer = null;
+    let workspaceTabBeforeFocus = "overview";
     let modalDetectedSalt = "";
     let modalDuplicateMedId = null;
     let activeTeluguAudio = null;
@@ -1082,6 +1152,19 @@
     let doseProgressHandler = null;
     let dosePermissionHandler = null;
     let emergencyHandler = null;
+    let legacyModalAnimationHandler = null;
+    let duplicateReplacementConfirmationHandler = null;
+
+    function setLegacyModalVisibility(id, visible) {
+      const modal = document.getElementById(id);
+      if (!modal) return;
+      if (typeof legacyModalAnimationHandler === "function") {
+        legacyModalAnimationHandler(modal, visible);
+      } else {
+        modal.dataset.modalState = visible ? "open" : "closed";
+        modal.classList.toggle("hidden", !visible);
+      }
+    }
 
     function notifyErQrPayload(patient = patientsDB[activePatientKey] || null) {
       if (typeof erQrPayloadHandler === "function") {
@@ -1094,6 +1177,19 @@
       getActivePatient: () => patientsDB[activePatientKey] || null,
       setErQrPayloadHandler: (handler) => {
         erQrPayloadHandler = handler;
+      },
+      setLegacyModalAnimationHandler: (handler) => {
+        legacyModalAnimationHandler = handler;
+      },
+      setLegacyModalVisibility,
+      setDuplicateReplacementConfirmationHandler: (handler) => {
+        duplicateReplacementConfirmationHandler = handler;
+      },
+      requestDuplicateReplacementConfirmation: (medicineName) => {
+        if (typeof duplicateReplacementConfirmationHandler !== "function") {
+          return Promise.reject(new Error("Confirmation is unavailable. Please try again."));
+        }
+        return duplicateReplacementConfirmationHandler(medicineName);
       },
       refreshErQrPass: () => notifyErQrPayload(),
       setDoseTakenHandler: (handler) => {
@@ -1180,7 +1276,10 @@
 
     function selectParent(key) {
       if (!patientsDB[key]) return;
-      if (key !== activePatientKey) notifyErQrPayload(null);
+      if (key !== activePatientKey) {
+        notifyErQrPayload(null);
+        workspaceScrollPositions.clear();
+      }
       activePatientKey = key;
       activeCategoryFilter = "ALL";
       medicationPage = 0;
@@ -1191,8 +1290,9 @@
     }
 
     function selectParentAndOverview(key) {
+      const changedPatient = key !== activePatientKey;
       selectParent(key);
-      switchWorkspaceTab("overview");
+      switchWorkspaceTab("overview", { resetScroll: changedPatient });
     }
 
     function renderPatientNavigation() {
@@ -1221,33 +1321,52 @@
         patientLabel.className = "flex items-center gap-3 min-w-0";
         patientLabel.innerHTML = '<svg class="w-5 h-5 text-sage shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="8" r="4"></circle><path d="M6 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"></path></svg><span class="truncate"></span>';
         const name = patientLabel.querySelector("span");
-        const patientName = patient.shortName || patient.fullName || patient.username || "Patient";
-        name.textContent = `${patientName}'s Schedule`;
+        const patientName = patient.fullName || patient.shortName || patient.username || "Patient";
+        name.textContent = patientName;
 
-        const medications = Array.isArray(patient.medications) ? patient.medications : [];
-        const doseProgress = medications.map((medication) => getMedicationDoseProgress(medication));
-        const takenCount = doseProgress.reduce((total, progress) => total + progress.takenTimes.size, 0);
-        const scheduledCount = doseProgress.reduce((total, progress) => total + progress.times.length, 0);
-        const count = document.createElement("span");
-        count.className = "bg-hovergreen text-sage text-xs font-extrabold px-2 py-0.5 rounded-lg tabular-nums shrink-0";
-        count.textContent = scheduledCount ? `${takenCount}/${scheduledCount} doses today` : "No daily doses";
-
-        button.append(patientLabel, count);
+        button.append(patientLabel);
         return button;
       }));
     }
 
-    function switchWorkspaceTab(tab) {
-      const sectionMap = {
-        overview: "sectionOverview",
-        ai: "sectionAiCategorizer",
-        vault: "sectionVault"
-      };
-      const targetId = sectionMap[tab] || "sectionOverview";
-      const el = document.getElementById(targetId);
-      if (el) {
-        el.scrollIntoView({ behavior: "smooth", block: "start" });
+    function switchWorkspaceTab(tab, { resetScroll = false, skipSave = false } = {}) {
+      const viewMap = { overview: "sectionOverview", medicines: "sectionMedicines", tools: "sectionTools", ai: "sectionAiCategorizer", vault: "sectionVault" };
+      const view = viewMap[tab] ? tab : "overview";
+      const isSameView = activeWorkspaceTab === view;
+      if (resetScroll) {
+        workspaceScrollPositions.clear();
+      } else if (!skipSave && activeWorkspaceTab !== view) {
+        workspaceScrollPositions.set(activeWorkspaceTab, window.scrollY);
+      } else if (!skipSave) {
+        workspaceScrollPositions.set(view, window.scrollY);
       }
+      activeWorkspaceTab = view;
+      document.querySelectorAll("#layout4Workspace .workspace-view").forEach((panel) => {
+        const isActive = panel.id === viewMap[view];
+        panel.hidden = !isActive;
+        panel.classList.toggle("hidden", !isActive);
+      });
+      const desktopNav = { overview: "navOverview", medicines: "navMedicines", ai: "navAiCategorizer", vault: "navVault" };
+      document.querySelectorAll("#navOverview, #navMedicines, #navAiCategorizer, #navVault").forEach((button) => button.removeAttribute("aria-current"));
+      document.getElementById(desktopNav[view])?.setAttribute("aria-current", "location");
+      document.querySelectorAll("#mobileNavOverview, #mobileNavMedicines, #mobileNavTools").forEach((button) => button.removeAttribute("aria-current"));
+      const mobileView = ["ai", "vault", "tools"].includes(view) ? "tools" : view;
+      const mobileId = mobileView === "overview" ? "mobileNavOverview" : mobileView === "medicines" ? "mobileNavMedicines" : "mobileNavTools";
+      document.getElementById(mobileId)?.setAttribute("aria-current", "location");
+      const panel = document.getElementById(viewMap[view]);
+      const heading = panel?.querySelector("h1, h2");
+      if (heading) { heading.setAttribute("tabindex", "-1"); heading.focus({ preventScroll: true }); }
+      const scrollTop = resetScroll
+        ? 0
+        : skipSave
+          ? workspaceScrollPositions.get(view) || 0
+          : isSameView
+            ? window.scrollY
+            : workspaceScrollPositions.get(view) || 0;
+      window.scrollTo({
+        top: scrollTop,
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"
+      });
     }
 
     // 2. RENDER LAYOUT 4 CLINICAL WORKSPACE
@@ -1265,14 +1384,28 @@
         const selectEl = document.getElementById("patientSelect");
         const refillTitle = document.getElementById("overviewRefillTitle");
         const refillSub = document.getElementById("overviewRefillSub");
+        const elderFocusButton = document.getElementById("openElderFocusButton");
+        const otherMedicines = document.getElementById("overviewMoreMedicines");
+        const otherMedicinesList = document.getElementById("overviewOtherMedicinesList");
+        const otherMedicinesCount = document.getElementById("overviewOtherMedicinesCount");
+        const medicationCountSummary = document.getElementById("medicationCountSummary");
+        const categoryFilterSummary = document.getElementById("categoryFilterSummary");
         if (headingEl) headingEl.textContent = "No patient profiles yet";
         if (statEl) statEl.textContent = "No dose records";
         if (allergiesEl) allergiesEl.textContent = "Allergy information not provided";
         if (bloodEl) bloodEl.textContent = "No patient profile selected";
+        if (elderFocusButton) elderFocusButton.hidden = true;
+        if (otherMedicines) otherMedicines.classList.add("hidden");
+        if (otherMedicinesList) otherMedicinesList.replaceChildren();
+        if (otherMedicinesCount) otherMedicinesCount.textContent = "";
+        if (medicationCountSummary) medicationCountSummary.textContent = "0 medicines";
+        if (categoryFilterSummary) categoryFilterSummary.textContent = "All medicines (0)";
         if (aiTargetEl) aiTargetEl.textContent = "No patient selected";
         if (refillTitle) refillTitle.textContent = "No patient selected";
         if (refillSub) refillSub.textContent = "Patient medication stock will appear here.";
         if (listContainer) listContainer.textContent = "Add a patient profile to view verified medication information.";
+        const overviewList = document.getElementById("overviewTodayList");
+        if (overviewList) overviewList.innerHTML = '<p class="text-sm text-darkgreen/70">Add a patient profile to see their medication schedule.</p>';
         if (filterBar) filterBar.replaceChildren();
         if (selectEl) selectEl.replaceChildren(new Option("No patient profile selected", ""));
         document.getElementById("medicationPagination")?.classList.add("hidden");
@@ -1296,21 +1429,66 @@
       const takenCount = doseProgress.reduce((total, progress) => total + progress.takenTimes.size, 0);
       const scheduledCount = doseProgress.reduce((total, progress) => total + progress.times.length, 0);
 
+      const overviewList = document.getElementById("overviewTodayList");
+      if (overviewList) {
+        const prioritizedMedicines = meds.map((medication) => {
+          const progress = getMedicationDoseProgress(medication);
+          const urgency = progress.dueTimes.length ? 0 : progress.upcomingTimes.length ? 1 : progress.times.length && !progress.complete ? 2 : progress.complete ? 3 : 4;
+          return { medication, progress, urgency: urgency - (medication.remainingTablets <= 3 ? 0.25 : 0) };
+        }).sort((left, right) => left.urgency - right.urgency);
+        const renderMedicineRow = ({ medication, progress }, featured = false) => {
+          const status = progress.dueTimes.length
+            ? "Due now: " + progress.dueTimes.join(", ")
+            : progress.upcomingTimes.length
+              ? "Next dose: " + progress.upcomingTimes[0]
+              : progress.complete
+                ? "Today's scheduled doses recorded"
+                : progress.times.length
+                  ? progress.takenTimes.size + " of " + progress.times.length + " doses recorded"
+                  : "No daily schedule";
+          const stock = medication.remainingTablets <= 3
+            ? "<span class=\"overview-low-stock\">Low stock - " + escapeHtml(medication.remainingTablets) + " left</span>"
+            : "";
+          return "<div class=\"overview-medicine-row" + (featured ? " overview-next-medicine" : "") + "\"><div><strong>" + escapeHtml(medication.name) + "</strong><span>" + escapeHtml(getMedicationScheduleDisplay(medication)) + "</span></div><div class=\"overview-medicine-status\">" + stock + "<span>" + escapeHtml(status) + "</span></div></div>";
+        };
+        const otherMedicines = document.getElementById("overviewMoreMedicines");
+        const otherMedicinesList = document.getElementById("overviewOtherMedicinesList");
+        const otherMedicinesCount = document.getElementById("overviewOtherMedicinesCount");
+        const remainingMedicines = prioritizedMedicines.slice(1);
+        overviewList.innerHTML = prioritizedMedicines.length
+          ? renderMedicineRow(prioritizedMedicines[0], true)
+          : '<div class="medicine-empty-state"><p>No medicines are scheduled yet. Add one to start today’s plan.</p><button type="button" class="overview-empty-action" onclick="switchWorkspaceTab(\'medicines\')">Add a medicine <span aria-hidden="true">&rarr;</span></button></div>';
+        if (otherMedicines && otherMedicinesList && otherMedicinesCount) {
+          otherMedicines.classList.toggle("hidden", remainingMedicines.length === 0);
+          otherMedicinesCount.textContent = remainingMedicines.length
+            ? `${remainingMedicines.length} more`
+            : "";
+          otherMedicinesList.innerHTML = remainingMedicines
+            .map((item) => renderMedicineRow(item))
+            .join("");
+        }
+      }
+
+
       const headingEl = document.getElementById("workspaceHeading");
       const statEl = document.getElementById("workspaceAdherenceStat");
       const allergiesEl = document.getElementById("overviewAllergies");
       const bloodEl = document.getElementById("overviewBlood");
       const aiTargetEl = document.getElementById("aiTargetParentName");
 
-      if (headingEl) headingEl.textContent = `${patient.fullName} — Care Overview`;
+      if (headingEl) headingEl.textContent = `${patient.fullName} - Today`;
+      const elderFocusButton = document.getElementById("openElderFocusButton");
+      if (elderFocusButton) elderFocusButton.hidden = meds.length === 0;
+      const medicinesHeading = document.getElementById("medicinesHeading");
+      if (medicinesHeading) medicinesHeading.textContent = `${patient.fullName} medication schedule`;
       if (statEl) statEl.textContent = scheduledCount
         ? `${takenCount} of ${scheduledCount} scheduled doses recorded today`
         : "Today's adherence unavailable — no daily alarm schedule";
       if (allergiesEl) {
         allergiesEl.textContent = getAllergySummary(patient);
         allergiesEl.className = patient.allergyStatus === "none_known" && !patient.allergies.length
-          ? "text-xl font-extrabold text-primary mt-1"
-          : "text-xl font-extrabold text-emergency mt-1";
+          ? "safety-allergy-value safety-allergy-clear"
+          : "safety-allergy-value safety-allergy-alert";
       }
       if (bloodEl) bloodEl.textContent = `Blood: ${patient.bloodGroup} • ${patient.conditions}`;
       if (aiTargetEl) aiTargetEl.textContent = patient.shortName;
@@ -1322,8 +1500,8 @@
       if (lowestMed && refillTitle && refillSub) {
         refillTitle.textContent = `${lowestMed.remainingTablets} Tablets Remaining`;
         refillTitle.className = lowestMed.remainingTablets <= 3
-          ? "text-xl font-extrabold text-emergency mt-1 tabular-nums"
-          : "text-xl font-extrabold text-darkgreen mt-1 tabular-nums";
+          ? "details-summary-value text-emergency"
+          : "details-summary-value text-darkgreen";
         refillSub.textContent = `${lowestMed.name} • ${lowestMed.remainingTablets <= 3 ? "Low Stock! Reorder today" : "Stock monitored"}`;
       } else if (refillTitle && refillSub) {
         refillTitle.textContent = "No scheduled medicine";
@@ -1334,10 +1512,16 @@
       const filterBar = document.getElementById("categoryFilterBar");
       if (filterBar) {
         const categories = ["ALL", ...new Set(meds.map((m) => m.category || "General Care"))];
+        const filterSummary = document.getElementById("categoryFilterSummary");
+        if (filterSummary) {
+          filterSummary.textContent = activeCategoryFilter === "ALL"
+            ? `All medicines (${meds.length})`
+            : activeCategoryFilter;
+        }
         filterBar.innerHTML = categories
           .map((cat) => {
             const isActive = activeCategoryFilter === cat;
-            return `<button type="button" onclick="setCategoryFilter('${cat}')" class="px-3.5 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition ${
+            return `<button type="button" aria-pressed="${isActive}" onclick="setCategoryFilter('${cat}')" class="px-3.5 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition ${
               isActive
                 ? "bg-primary text-pure shadow-sm"
                 : "bg-cream text-darkgreen border border-secondary/60 hover:bg-sage"
@@ -1357,15 +1541,38 @@
         const pageStart = medicationPage * medicationsPerPage;
         const visibleMedicines = filtered.slice(pageStart, pageStart + medicationsPerPage);
 
-        listContainer.innerHTML = visibleMedicines
+        listContainer.innerHTML = visibleMedicines.length
+          ? visibleMedicines
           .map((med) => {
             const realIndex = meds.findIndex((item) => item.id === med.id);
             const progress = getMedicationDoseProgress(med);
-            const isTaken = progress.complete;
             const isLow = med.remainingTablets <= 3;
+            const canRecordDose = Boolean(window.CareLoop?.canRecordDose(patient.id));
             const doseStatus = !progress.times.length
               ? "No daily dose schedule; adherence is not recorded."
               : `${progress.takenTimes.size}/${progress.times.length} doses recorded today.`;
+            const needsAlarmConfirmation = med.reminderTimesConfirmed === false
+              && Array.isArray(med.reminderTimes)
+              && med.reminderTimes.length > 0;
+            const primaryStatus = progress.dueTimes.length
+              ? canRecordDose ? "Due now" : "Due · patient to confirm"
+              : needsAlarmConfirmation
+                ? "Alarm needs confirmation"
+                : progress.upcomingTimes.length
+                  ? `Next ${progress.upcomingTimes[0]}`
+                  : progress.complete
+                    ? "Recorded today"
+                    : progress.times.length
+                      ? `${progress.takenTimes.size}/${progress.times.length} recorded`
+                      : "No daily schedule";
+            const statusClass = progress.dueTimes.length || needsAlarmConfirmation
+              ? "medication-priority-status"
+              : "medication-routine-status";
+            const dailyAlarm = needsAlarmConfirmation
+              ? "Alarm time requires Guide confirmation."
+              : Array.isArray(med.reminderTimes) && med.reminderTimes.length
+                ? `Daily alarm: ${med.reminderTimes.join(", ")}`
+                : "No daily alarm configured.";
             const dueActions = progress.dueTimes.length && window.CareLoop?.canRecordDose(patient.id)
               ? progress.dueTimes.map((time) =>
                 `<button type="button" onclick="markMedicineTakenFromWorkspace('${escapeHtml(med.id)}','${time}')" class="min-h-11 rounded-xl bg-primary px-3 py-2 text-xs font-extrabold text-pure transition hover:bg-hovergreen">Confirm ${time} dose taken</button>`
@@ -1373,46 +1580,46 @@
               : "";
 
             return `
-              <div class="bg-cream rounded-2xl p-4 sm:p-5 border ${isTaken ? "border-secondary/60" : "border-primary/60"} flex flex-col justify-between gap-4">
-                <div class="space-y-2">
-                  <div class="flex items-center justify-between gap-2 flex-wrap">
-                    <span class="bg-sage text-primary border border-secondary/50 text-xs font-extrabold px-2.5 py-1 rounded-lg">
-                      ${escapeHtml(med.category || "General Care")}
-                    </span>
-                    <span class="text-xs font-extrabold px-2.5 py-1 rounded-lg tabular-nums ${
-                      isLow ? "bg-emergency text-pure" : "bg-pure text-darkgreen border border-secondary/50"
-                    }">
-                      ${escapeHtml(med.remainingTablets)} left${isLow ? " • Low" : ""}
-                    </span>
+              <article class="medication-row">
+                <div class="medication-row-main">
+                  <div class="medication-row-copy">
+                    <h3>${escapeHtml(med.name)}</h3>
+                    <p>${escapeHtml(getMedicationScheduleDisplay(med))}</p>
                   </div>
-
-                  <h3 class="text-lg font-extrabold text-darkgreen">${escapeHtml(med.name)}</h3>
-                  <p class="text-xs font-bold text-primary">${escapeHtml(getMedicationScheduleDisplay(med))} • Salt: ${escapeHtml(med.genericSalt || med.name)}</p>
-                  ${med.reminderTimesConfirmed === false && Array.isArray(med.reminderTimes) && med.reminderTimes.length
-                    ? `<p class="text-xs font-bold text-emergency">Alarm time requires Guide confirmation</p>`
-                    : Array.isArray(med.reminderTimes) && med.reminderTimes.length
-                    ? `<p class="text-xs font-extrabold text-primary">Daily alarm: ${escapeHtml(med.reminderTimes.join(", "))}</p>`
-                    : `<p class="text-xs text-darkgreen/65">No daily alarm configured</p>`}
-                  <p class="text-xs text-darkgreen/75">${escapeHtml(doseStatus)}</p>
-                  ${progress.dueTimes.length && !window.CareLoop?.canRecordDose(patient.id)
-                    ? `<p class="text-xs font-bold text-darkgreen/75">A dose is due. The patient must confirm it from their signed-in account.</p>`
-                    : progress.upcomingTimes.length && !progress.dueTimes.length
-                      ? `<p class="text-xs text-darkgreen/65">Next scheduled dose: ${escapeHtml(progress.upcomingTimes[0])}</p>`
-                      : ""}
-                  <p class="text-xs text-darkgreen/85">${escapeHtml(med.englishNote)}</p>
-                  <p class="text-xs font-extrabold text-primary">${escapeHtml(med.teluguNote)}</p>
+                  <div class="medication-row-status">
+                    <span class="${statusClass}">${escapeHtml(primaryStatus)}</span>
+                    ${isLow ? `<span class="medication-stock-alert">${escapeHtml(med.remainingTablets)} left · Low stock</span>` : ""}
+                  </div>
                 </div>
-
-                <div class="pt-3 border-t border-secondary/40 flex items-center justify-between gap-2">
-                  ${dueActions || (isTaken ? `<span class="text-xs font-extrabold text-primary bg-sage px-3 py-2 rounded-xl">✓ Today's scheduled doses recorded</span>` : "")}
-                  <button type="button" onclick="openElderFocusLayout(${realIndex})" class="text-xs font-extrabold text-darkgreen hover:text-primary underline px-2 py-2">
-                    Open in Elder View →
-                  </button>
-                </div>
-              </div>`;
+                ${dueActions ? `<div class="medication-dose-actions">${dueActions}</div>` : ""}
+                <details class="medication-details">
+                  <summary>Schedule and medicine details</summary>
+                  <div class="medication-detail-content">
+                    <div class="medication-detail-facts">
+                      <p><strong>Category</strong><span>${escapeHtml(med.category || "General Care")}</span></p>
+                      <p><strong>Supply</strong><span>${escapeHtml(med.remainingTablets)} tablets${isLow ? " · Low stock" : ""}</span></p>
+                      <p><strong>Daily alarm</strong><span>${escapeHtml(dailyAlarm)}</span></p>
+                      <p><strong>Today's progress</strong><span>${escapeHtml(doseStatus)}</span></p>
+                    </div>
+                    <div class="medication-detail-notes">
+                      <p><strong>Active ingredient:</strong> ${escapeHtml(med.genericSalt || med.name)}</p>
+                      <p>${escapeHtml(med.englishNote)}</p>
+                      <p lang="te">${escapeHtml(med.teluguNote)}</p>
+                    </div>
+                    <button type="button" onclick="openElderFocusLayout(${realIndex})" class="medication-focus-action">
+                      Open in Elder View <span aria-hidden="true">&rarr;</span>
+                    </button>
+                  </div>
+                </details>
+              </article>`;
           })
-          .join("");
+          .join("")
+          : `<p class="medicine-empty-state">${meds.length ? "No medicines match this category. Try another category filter." : "No medicines added yet. Use Add medicine above to start a schedule."}</p>`;
 
+        const countSummary = document.getElementById("medicationCountSummary");
+        if (countSummary) {
+          countSummary.textContent = `${filtered.length} ${filtered.length === 1 ? "medicine" : "medicines"}`;
+        }
         const pagination = document.getElementById("medicationPagination");
         const previousButton = document.getElementById("medicationPreviousPage");
         const nextButton = document.getElementById("medicationNextPage");
@@ -1442,6 +1649,14 @@
       });
     }
 
+    function pulseDoseSuccess(element) {
+      if (!element) return;
+      element.classList.remove("success-pulse");
+      void element.offsetWidth;
+      element.classList.add("success-pulse");
+      element.addEventListener("animationend", () => element.classList.remove("success-pulse"), { once: true });
+    }
+
     async function markMedicineTakenFromWorkspace(medId, reminderTime) {
       const patient = patientsDB[activePatientKey];
       const med = patient.medications.find((m) => m.id === medId);
@@ -1461,6 +1676,9 @@
         );
         if (!document.getElementById("layout3ElderFocus").classList.contains("hidden")) {
           renderElderFocusCard();
+          pulseDoseSuccess(document.getElementById("focusConfirmBtn"));
+        } else {
+          pulseDoseSuccess(document.getElementById("workspaceAdherenceStat"));
         }
       } catch (error) {
         showPersistenceError(error);
@@ -1469,6 +1687,12 @@
 
     function openElderFocusLayout(medIndex = 0) {
       if (!patientsDB[activePatientKey]) return;
+      const guideSession = Boolean(document.querySelector(".legacy-workspace.guide-session"));
+      if (guideSession) {
+        workspaceTabBeforeFocus = activeWorkspaceTab;
+        workspaceScrollPositions.set(activeWorkspaceTab, window.scrollY);
+      }
+      document.getElementById("focusGuideReturn")?.classList.toggle("hidden", !guideSession);
       focusMedIndex = typeof medIndex === "number" ? medIndex : 0;
       document.getElementById("layout4Workspace").classList.add("hidden");
       document.getElementById("layout3ElderFocus").classList.remove("hidden");
@@ -1802,10 +2026,17 @@
 
     function closeElderFocusLayout() {
       stopElderCamera();
+      document.getElementById("focusGuideReturn")?.classList.add("hidden");
       document.getElementById("layout3ElderFocus").classList.add("hidden");
       document.getElementById("layout4Workspace").classList.remove("hidden");
       window.scrollTo({ top: 0, behavior: "instant" });
       renderWorkspace();
+    }
+
+    function returnToGuideWorkspace() {
+      if (!document.querySelector(".legacy-workspace.guide-session")) return;
+      closeElderFocusLayout();
+      switchWorkspaceTab(workspaceTabBeforeFocus, { skipSave: true });
     }
 
     // 4. ELDER AI TABLET STRIP SCANNER (Camera + Photo)
@@ -1817,12 +2048,12 @@
       document.getElementById("elderUploadedPreview").classList.add("hidden");
       document.getElementById("elderScannerPlaceholder").classList.remove("hidden");
       document.getElementById("captureAnalyzeBtn").classList.add("hidden");
-      document.getElementById("elderScannerModal").classList.remove("hidden");
+      window.CareLoop.setLegacyModalVisibility("elderScannerModal", true);
     }
 
     function closeElderTabletScanner() {
       stopElderCamera();
-      document.getElementById("elderScannerModal").classList.add("hidden");
+      window.CareLoop.setLegacyModalVisibility("elderScannerModal", false);
     }
 
     function stopElderCamera() {
@@ -1968,7 +2199,7 @@
         teluguEl.textContent = "AI did not find a match. Do not rely on this scan alone; verify with your guide or prescriber.";
       }
 
-      banner.classList.remove("hidden");
+      setWorkspaceAlertVisible(true);
       playPureTeluguSpeech(speechText, statusEl);
     }
 
@@ -2046,7 +2277,7 @@
       if (banner && titleEl && descEl) {
         titleEl.textContent = "Caretaker call unavailable";
         descEl.textContent = "CareLoop could not submit the call request. Call your local emergency services or care guide directly.";
-        banner.classList.remove("hidden");
+        setWorkspaceAlertVisible(true);
       }
       playPureTeluguSpeech("కేర్‌లూప్ సంరక్షకుడికి కాల్ అభ్యర్థన పంపలేకపోయింది. దయచేసి స్థానిక అత్యవసర సేవలకు లేదా సంరక్షకుడికి నేరుగా కాల్ చేయండి.", statusEl);
     }
@@ -2058,8 +2289,7 @@
     }
 
     function dismissWorkspaceAlert() {
-      const banner = document.getElementById("workspaceAlertBanner");
-      if (banner) banner.classList.add("hidden");
+      setWorkspaceAlertVisible(false);
     }
 
     function openAddStripModal() {
@@ -2071,16 +2301,17 @@
       document.getElementById("newMedPhotoFile").value = "";
       document.getElementById("newMedPhotoPreview").classList.add("hidden");
       document.getElementById("addStripPhotoKind").value = "medicine";
+      document.getElementById("manualMedicineDetails").open = false;
       document.getElementById("addStripAdditionalDetails").open = false;
       document.getElementById("newMedTime").value = "Not specified";
       document.getElementById("newMedReminderTimes").replaceChildren();
       addMedicationReminderTime("newMedReminderTimes");
       document.getElementById("newMedReminderConfirm").checked = false;
-      document.getElementById("addStripModal").classList.remove("hidden");
+      window.CareLoop.setLegacyModalVisibility("addStripModal", true);
     }
 
     function closeAddStripModal() {
-      document.getElementById("addStripModal").classList.add("hidden");
+      window.CareLoop.setLegacyModalVisibility("addStripModal", false);
     }
 
     function handleAddStripNameInput() {
@@ -2150,12 +2381,13 @@
       }
     }
 
-    function setAddStripScanStatus(message, isError = false) {
+    function setAddStripScanStatus(message, isError = false, isBusy = false) {
       const status = document.getElementById("addStripScanStatus");
       status.textContent = message;
       status.className = isError
         ? "text-xs font-bold text-emergency"
-        : "text-xs font-bold text-darkgreen";
+        : "care-progress-status text-xs font-bold text-darkgreen";
+      status.setAttribute("aria-busy", String(isBusy));
       status.classList.remove("hidden");
     }
 
@@ -2183,7 +2415,7 @@
       preview.removeAttribute("src");
       document.getElementById("addStripRecognizedDetails").classList.add("hidden");
       document.getElementById("addStripRecognizedText").textContent = "";
-      setAddStripScanStatus("Reading text from the photo...");
+      setAddStripScanStatus("Reading text from the photo...", false, true);
 
       try {
         const [images, uploadedMedicinePhoto] = await Promise.all([
@@ -2216,7 +2448,7 @@
         recognizedDetails.classList.remove("hidden");
 
         if (!Array.isArray(result.medicines) || !result.medicines.length) {
-          setAddStripScanStatus("Could not confidently identify medicine names. You can still enter names manually below, or try a closer, sharper photo.", true);
+          setAddStripScanStatus("Could not confidently identify medicine names. Try a clearer photo, or expand manual entry below.", true);
           return;
         }
 
@@ -2224,7 +2456,7 @@
           result.medicines,
           result.medicines.length === 1 ? uploadedMedicinePhoto : ""
         );
-        setAddStripScanStatus(`Detected ${result.medicines.length} possible medicine entr${result.medicines.length === 1 ? "y" : "ies"}. Handwriting can be misread: edit each name and verify it against the prescription before adding.`);
+        setAddStripScanStatus("Review each name and the directions read from the photo before adding.");
       } catch (error) {
         if (requestId !== addStripScanRequest) return;
         console.error("Could not scan Add Strip photo:", error);
@@ -2293,7 +2525,7 @@
       const removeButton = document.createElement("button");
       removeButton.type = "button";
       removeButton.textContent = "Remove";
-      removeButton.className = "rounded-lg border border-secondary/70 px-3 py-2 text-xs font-bold";
+      removeButton.className = "care-remove-action rounded-lg border border-emergency px-3 py-2 text-xs font-bold";
       removeButton.addEventListener("click", () => row.remove());
       row.append(input, removeButton);
       container.append(row);
@@ -2358,6 +2590,12 @@
           ...(uploadedMedicinePhoto ? { imageDataUrl: uploadedMedicinePhoto } : {})
         }));
 
+      if (!scannedMedicineDrafts.length) {
+        setAddStripScanStatus("No medicine names could be used from this photo. Try a clearer image or enter the medicine manually.", true);
+        document.getElementById("addStripScanResults").classList.add("hidden");
+        return;
+      }
+
       scannedMedicineDrafts.forEach((medicine, index) => {
         const duplicate = patient.medications.some((existing) => isDuplicateMedication(medicine, existing)) ||
           seenMedicines.some((existing) => isDuplicateMedication(medicine, existing));
@@ -2365,7 +2603,7 @@
 
         const row = document.createElement("section");
         row.dataset.scanRow = String(index);
-        row.className = "rounded-xl border border-secondary/50 bg-pure p-3 space-y-2";
+        row.className = "py-4 space-y-3";
 
         const heading = document.createElement("label");
         heading.className = "flex items-start gap-2 text-sm font-extrabold text-darkgreen";
@@ -2386,6 +2624,24 @@
         heading.append(checkbox, name);
         row.append(heading);
 
+        const directionsSummary = document.createElement("p");
+        directionsSummary.className = !medicine.directions || medicine.directionConfidence < 70
+          ? "text-xs font-bold text-emergency"
+          : "text-xs text-darkgreen/75";
+        directionsSummary.textContent = medicine.directions
+          ? `Directions read: ${medicine.directions}`
+          : "No directions read — verify the prescription before adding.";
+        row.append(directionsSummary);
+
+        const reviewDetails = document.createElement("details");
+        reviewDetails.className = "scan-entry-details";
+        const reviewSummary = document.createElement("summary");
+        reviewSummary.textContent = "Review schedule, interpretation and photo";
+        const reviewContent = document.createElement("div");
+        reviewContent.className = "scan-entry-detail-content";
+        reviewDetails.append(reviewSummary, reviewContent);
+        row.append(reviewDetails);
+
         const ingredientLabel = document.createElement("label");
         ingredientLabel.className = "block text-xs font-bold text-darkgreen/75";
         ingredientLabel.textContent = "Detected active ingredient (optional; verify)";
@@ -2396,7 +2652,7 @@
         ingredient.dataset.scanIngredient = String(index);
         ingredient.className = "mt-1 w-full rounded-lg border border-secondary/70 bg-cream px-2 py-1 text-xs";
         ingredientLabel.append(ingredient);
-        row.append(ingredientLabel);
+        reviewContent.append(ingredientLabel);
 
         const directionsLabel = document.createElement("label");
         directionsLabel.className = "block text-xs font-bold text-darkgreen/75";
@@ -2408,7 +2664,7 @@
         directions.dataset.scanDirections = String(index);
         directions.className = "mt-1 w-full rounded-lg border border-secondary/70 bg-cream px-2 py-1 text-xs";
         directionsLabel.append(directions);
-        row.append(directionsLabel);
+        reviewContent.append(directionsLabel);
 
         const interpretationLabel = document.createElement("label");
         interpretationLabel.className = "block text-xs font-bold text-darkgreen/75";
@@ -2420,14 +2676,14 @@
         interpretation.dataset.scanInterpretation = String(index);
         interpretation.className = "mt-1 w-full rounded-lg border border-secondary/70 bg-cream px-2 py-1 text-xs";
         interpretationLabel.append(interpretation);
-        row.append(interpretationLabel);
+        reviewContent.append(interpretationLabel);
         const directionConfidence = document.createElement("p");
         directionConfidence.className = medicine.directionConfidence < 70
           ? "text-xs font-bold text-emergency"
           : "text-xs font-bold text-primary";
         directionConfidence.textContent =
           `Direction interpretation confidence: ${Math.round(medicine.directionConfidence)}% — verify against the original.`;
-        row.append(directionConfidence);
+        reviewContent.append(directionConfidence);
 
         const timeLabel = document.createElement("label");
         timeLabel.className = "block text-xs font-bold text-darkgreen/75";
@@ -2457,7 +2713,7 @@
           "Not specified"
         ].includes(medicine.timeSlot) ? medicine.timeSlot : "Not specified";
         timeLabel.append(timeSlot);
-        row.append(timeLabel);
+        reviewContent.append(timeLabel);
 
         const reminderGroup = document.createElement("div");
         reminderGroup.className = "rounded-lg border border-secondary/50 bg-cream p-2 space-y-2";
@@ -2489,12 +2745,12 @@
         confirmText.textContent = "I confirmed every selected alarm time against the prescription or prescriber instructions.";
         confirmLabel.append(confirm, confirmText);
         reminderGroup.append(confirmLabel);
-        row.append(reminderGroup);
+        reviewContent.append(reminderGroup);
 
         const teluguNote = document.createElement("p");
         teluguNote.className = "text-xs text-darkgreen/75";
         teluguNote.textContent = medicine.teluguNote || "సూచనలు నిర్ధారించాలి.";
-        row.append(teluguNote);
+        reviewContent.append(teluguNote);
 
         const photoLabel = document.createElement("label");
         photoLabel.className = "block text-xs font-bold text-darkgreen/75";
@@ -2506,16 +2762,12 @@
         photoInput.className = "mt-1 block w-full text-[11px] text-darkgreen";
         photoInput.addEventListener("change", (event) => handleScannedMedicinePhoto(event, index));
         photoLabel.append(photoInput);
-        row.append(photoLabel);
+        reviewContent.append(photoLabel);
         const photoPreview = document.createElement("img");
         photoPreview.alt = `Uploaded ${medicine.name} strip/package photo`;
         photoPreview.dataset.scanPhotoPreview = "";
         photoPreview.className = "hidden max-h-24 w-full rounded-lg bg-cream object-contain";
-        if (medicine.imageDataUrl) {
-          photoPreview.src = medicine.imageDataUrl;
-          photoPreview.classList.remove("hidden");
-        }
-        row.append(photoPreview);
+        reviewContent.append(photoPreview);
 
         const confidence = document.createElement("p");
         confidence.className = medicine.confidence < 70
@@ -2549,13 +2801,14 @@
       });
 
       document.getElementById("addStripScanResultsHeading").textContent =
-        `${scannedMedicineDrafts.length} medicine entr${scannedMedicineDrafts.length === 1 ? "y" : "ies"} found. Confirm the visible details and select entries to add.`;
+        `${scannedMedicineDrafts.length} medicine entr${scannedMedicineDrafts.length === 1 ? "y" : "ies"} found`;
       document.getElementById("addStripScanResults").classList.toggle("hidden", scannedMedicineDrafts.length === 0);
     }
 
     async function saveScannedMedicines() {
       const patient = patientsDB[activePatientKey];
       const rows = [...document.querySelectorAll("#addStripScanEntries [data-scan-row]")];
+      const saveButton = document.querySelector("#addStripScanResults > button");
       const selected = rows.filter((row) => row.querySelector('input[type="checkbox"]')?.checked);
       if (!selected.length) {
         setAddStripScanStatus("Select at least one non-duplicate medicine to add.", true);
@@ -2636,10 +2889,21 @@
 
       const previousMedications = patient.medications.map((medicine) => ({ ...medicine }));
       patient.medications.push(...newMedications);
+      if (saveButton) {
+        saveButton.disabled = true;
+        saveButton.setAttribute("aria-busy", "true");
+        saveButton.textContent = "Saving selected medicines…";
+      }
+      setAddStripScanStatus("Saving selected medicines…", false, true);
       try {
         await persistPatients();
       } catch (error) {
         patient.medications = previousMedications;
+        if (saveButton) {
+          saveButton.disabled = false;
+          saveButton.setAttribute("aria-busy", "false");
+          saveButton.textContent = "Add selected medicines & sync";
+        }
         showPersistenceError(error);
         setAddStripScanStatus(error.message || "Could not save the scanned medicines.", true);
         return;
@@ -2680,12 +2944,12 @@
       );
 
       if (duplicate) {
-        statusBox.className = "bg-pure rounded-2xl p-3.5 border-2 border-emergency space-y-1.5";
+        statusBox.className = "care-progress-status bg-pure rounded-2xl p-3.5 border-2 border-emergency space-y-1.5";
         warnEl.textContent = `${patient.shortName} already has a matching medicine scheduled: ${duplicate.name} (${salt}).`;
         warnEl.classList.remove("hidden");
         replaceBtn.classList.remove("hidden");
       } else {
-        statusBox.className = "bg-sage rounded-2xl p-3.5 border border-secondary/60 space-y-1.5";
+        statusBox.className = "care-progress-status bg-sage rounded-2xl p-3.5 border border-secondary/60 space-y-1.5";
         warnEl.classList.add("hidden");
         replaceBtn.classList.add("hidden");
       }
@@ -2700,11 +2964,25 @@
       const telInput = document.getElementById("newMedTelugu");
       const badgeEl = document.getElementById("modalAiCategoryBadge");
       const saltEl = document.getElementById("modalAiSaltText");
+      const statusBox = document.getElementById("modalAiStatusBox");
+      const errorEl = document.getElementById("modalAiErrorText");
 
-      if (!rawName) return;
+      if (!rawName) {
+        clearTimeout(addStripCategorizationTimer);
+        addStripCategorizationRequest++;
+        statusBox?.setAttribute("aria-busy", "false");
+        if (badgeEl) badgeEl.textContent = "Category not checked";
+        if (saltEl) saltEl.textContent = "Type a medicine name";
+        errorEl?.classList.add("hidden");
+        return;
+      }
       if (forceRequest) {
+        document.getElementById("manualMedicineDetails").open = true;
         document.getElementById("addStripAdditionalDetails").open = true;
       }
+      statusBox?.setAttribute("aria-busy", "true");
+      if (badgeEl) badgeEl.textContent = "Checking category…";
+      errorEl?.classList.add("hidden");
 
       const lower = rawName.toLowerCase();
       let category = "General Care";
@@ -2750,9 +3028,18 @@
             if (telInput) telInput.value = "ప్రిస్క్రిప్షన్‌ను చూసి సూచనలు నిర్ధారించండి.";
             if (badgeEl) badgeEl.textContent = `Category: ${result.category || "General Care"}`;
             if (saltEl) saltEl.textContent = `Salt: ${result.genericSalt || rawName}`;
+            statusBox?.setAttribute("aria-busy", "false");
+            errorEl?.classList.add("hidden");
 
             updateAddStripDuplicateWarning(result.genericSalt || rawName);
           } catch (error) {
+            if (requestId === addStripCategorizationRequest) {
+              statusBox?.setAttribute("aria-busy", "false");
+              if (errorEl) {
+                errorEl.textContent = "Could not verify this category online. Review the category and directions against the package or prescription before saving.";
+                errorEl.classList.remove("hidden");
+              }
+            }
             console.warn("Gemini add-strip categorization unavailable:", error.message);
           }
         }, 450);
@@ -2794,10 +3081,37 @@
         takenAt: ""
       };
 
-      const previousMedications = patient.medications.map((med) => ({ ...med }));
       const duplicate = patient.medications.find((med) => isDuplicateMedication(newMed, med));
+      const isReplacingDuplicate = replaceDuplicate && Boolean(duplicate);
+      const saveButton = document.getElementById(isReplacingDuplicate ? "replaceStripModalBtn" : "saveStripPrimaryBtn");
+      const saveButtonLabel = isReplacingDuplicate
+        ? "Replace Existing Duplicate Strip Instead"
+        : "Save Categorized Strip & Sync";
+      const previousMedications = patient.medications.map((med) => ({ ...med }));
       if (replaceDuplicate && duplicate) {
         const idx = patient.medications.findIndex((med) => med.id === duplicate.id);
+        if (saveButton) {
+          saveButton.disabled = true;
+          saveButton.setAttribute("aria-busy", "true");
+        }
+        let confirmed;
+        try {
+          confirmed = await window.CareLoop.requestDuplicateReplacementConfirmation(duplicate.name);
+        } catch (error) {
+          if (saveButton) {
+            saveButton.disabled = false;
+            saveButton.setAttribute("aria-busy", "false");
+          }
+          setAddStripScanStatus(error.message || "Could not open the confirmation dialog. Try again.", true);
+          return;
+        }
+        if (!confirmed) {
+          if (saveButton) {
+            saveButton.disabled = false;
+            saveButton.setAttribute("aria-busy", "false");
+          }
+          return;
+        }
         patient.medications[idx] = newMed;
       } else {
         if (duplicate) {
@@ -2809,10 +3123,22 @@
         patient.medications.push(newMed);
       }
 
+      if (saveButton) {
+        saveButton.disabled = true;
+        saveButton.setAttribute("aria-busy", "true");
+        saveButton.classList.add("care-progress-status");
+        saveButton.textContent = isReplacingDuplicate ? "Replacing medicine…" : "Saving medicine…";
+      }
       try {
         await persistPatients();
       } catch (error) {
         patient.medications = previousMedications;
+        if (saveButton) {
+          saveButton.disabled = false;
+          saveButton.setAttribute("aria-busy", "false");
+          saveButton.classList.remove("care-progress-status");
+          saveButton.textContent = saveButtonLabel;
+        }
         showPersistenceError(error);
         return;
       }
@@ -2836,11 +3162,11 @@
           ? "No known allergies confirmed"
           : "Allergy information not provided";
       document.getElementById("qrModalAllergies").textContent = `Allergy status: ${allergySummary}`;
-      document.getElementById("qrFullscreenModal").classList.remove("hidden");
+      window.CareLoop.setLegacyModalVisibility("qrFullscreenModal", true);
     }
 
     function closeFullscreenQR() {
-      document.getElementById("qrFullscreenModal").classList.add("hidden");
+      window.CareLoop.setLegacyModalVisibility("qrFullscreenModal", false);
     }
 
     function triggerRefillOrder() {
@@ -2862,7 +3188,8 @@
       status.textContent = message;
       status.className = isError
         ? "text-xs font-bold text-emergency"
-        : "text-xs font-bold text-darkgreen";
+        : "care-progress-status text-xs font-bold text-darkgreen";
+      status.setAttribute("aria-busy", String(!isError && /Reading|analyzing/i.test(message)));
       status.classList.remove("hidden");
     }
 
@@ -2945,6 +3272,8 @@
       const badgeEl = document.getElementById("aiAnalysisBadge");
       const footerEl = document.getElementById("aiActionFooter");
       if (!resultsEl) return;
+      document.getElementById("aiResultsPanel")?.classList.remove("hidden");
+      resultsEl.setAttribute("aria-busy", "false");
 
       const patient = patientsDB[activePatientKey];
       lastSafeAiItems = [];
@@ -2953,12 +3282,18 @@
         return false;
       }
       if (!text) {
-        resultsEl.innerHTML = `<div class="bg-pure rounded-2xl p-4 text-sm text-darkgreen">Enter medicine names above to analyze.</div>`;
+        resultsEl.innerHTML = `<div class="bg-pure rounded-2xl p-4 text-sm text-darkgreen">Paste prescription text above or upload a clear photo, then choose Analyze.</div>`;
         footerEl?.classList.add("hidden");
         return false;
       }
 
       resultsEl.innerHTML = `<div class="bg-sage rounded-2xl p-4 text-sm font-bold text-darkgreen">Gemini is analyzing the prescription...</div>`;
+      resultsEl.setAttribute("aria-busy", "true");
+      const analyzeButton = document.getElementById("analyzeAiBtn");
+      if (analyzeButton) {
+        analyzeButton.disabled = true;
+        analyzeButton.setAttribute("aria-busy", "true");
+      }
 
       try {
         const response = await fetch("/api/prescription/analyze", {
@@ -3050,12 +3385,17 @@
             </label>
           </div>`).join("");
         const html = duplicateHtml + safeItemsHtml;
-        resultsEl.innerHTML = html || `<div class="bg-pure rounded-2xl p-4 text-sm text-darkgreen">No clear medicine entries found.</div>`;
+        resultsEl.innerHTML = html || `<div class="bg-pure rounded-2xl p-4 text-sm text-darkgreen">No clear medicine entries found. Check the prescription text for spelling or re-enter the medicine names, then analyze again.</div>`;
+        resultsEl.setAttribute("aria-busy", "false");
         lastSafeAiItems.forEach((item, index) => {
           addMedicationReminderTime(`ai-reminder-times-${index}`, item.reminderTimeSuggestion);
         });
         if (badgeEl) {
-          badgeEl.textContent = hasDuplicate ? "Duplicate Caught!" : "Review Before Adding";
+          badgeEl.textContent = hasDuplicate
+            ? "Duplicate Caught!"
+            : lastSafeAiItems.length
+              ? "Review Before Adding"
+              : "No medicines found";
           badgeEl.className = hasDuplicate
             ? "bg-emergency text-pure text-xs font-extrabold px-2.5 py-1 rounded-lg"
             : "bg-primary text-pure text-xs font-extrabold px-2.5 py-1 rounded-lg";
@@ -3065,13 +3405,19 @@
         }
         return true;
       } catch (error) {
-        resultsEl.innerHTML = `<div class="bg-pure rounded-2xl p-4 border-2 border-emergency text-sm font-bold text-emergency">${escapeHtml(error.message)}</div>`;
+        resultsEl.innerHTML = `<div class="bg-pure rounded-2xl p-4 border-2 border-emergency text-sm font-bold text-emergency">Could not analyze the prescription: ${escapeHtml(error.message)} Check the text is readable and try again.</div>`;
+        resultsEl.setAttribute("aria-busy", "false");
         if (badgeEl) {
           badgeEl.textContent = "AI unavailable";
           badgeEl.className = "bg-emergency text-pure text-xs font-extrabold px-2.5 py-1 rounded-lg";
         }
         footerEl?.classList.add("hidden");
         return false;
+      } finally {
+        if (analyzeButton) {
+          analyzeButton.disabled = false;
+          analyzeButton.setAttribute("aria-busy", "false");
+        }
       }
     }
 
@@ -3111,10 +3457,23 @@
       }
       const previousMedications = patient.medications.map((med) => ({ ...med }));
       patient.medications.push(...medicinesToAdd);
+      const applyButton = document.querySelector("#aiActionFooter button");
+      if (applyButton) {
+        applyButton.disabled = true;
+        applyButton.setAttribute("aria-busy", "true");
+        applyButton.classList.add("care-progress-status");
+        applyButton.textContent = "Adding medicines…";
+      }
       try {
         await persistPatients();
       } catch (error) {
         patient.medications = previousMedications;
+        if (applyButton) {
+          applyButton.disabled = false;
+          applyButton.setAttribute("aria-busy", "false");
+          applyButton.classList.remove("care-progress-status");
+          applyButton.textContent = "+ Add Safe Non-Duplicate Tablets to Schedule";
+        }
         showPersistenceError(error);
         return;
       }
