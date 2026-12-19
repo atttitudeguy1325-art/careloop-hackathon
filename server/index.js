@@ -94,7 +94,7 @@ function isValidUsername(username) {
 
 function isValidPassword(password) {
 
-  return typeof password === "string" && password.length >= 6 && password.length <= 128 && password[0] > 65 && password[0] < 90 && [/^?@#$%^&*()-+$/];
+  return typeof password === "string" && password.length >= 6 && password.length <= 128 && password[0] > 65 && password[0] < 90 && [/^?@#$%^&*()-+$/].test(password);
 }
 
 function logGuideRegistrationError(requestId, phase, error) {
