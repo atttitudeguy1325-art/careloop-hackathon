@@ -312,7 +312,7 @@ function LoginPage({ authError, hasAuthSession, onSignIn, onSignUp, onSignOut, o
         <span className="app-shell-editorial-heading">Care, connected.</span>
         <span className="app-shell-editorial-copy">A calmer way to coordinate everyday care for the people who matter.</span>
       </div>
-      <section className="w-full max-w-md bg-pure rounded-3xl border border-secondary/50 shadow-soft p-6 sm:p-8">
+      <section className="login-card w-full max-w-md bg-pure rounded-3xl border border-secondary/50 shadow-soft p-6 sm:p-8">
         <div className="mb-4 flex items-center justify-between gap-3">
           {showLandingLink ? (
             <button type="button" onClick={onBackToLanding} className="login-back-link">
@@ -321,14 +321,14 @@ function LoginPage({ authError, hasAuthSession, onSignIn, onSignUp, onSignOut, o
           ) : <span />}
           <LanguageSelect value={uiLanguage} onChange={onLanguageChange} />
         </div>
-        <div className="text-center mb-7">
+        <div className="login-intro text-center mb-7">
           <m.div
-            className="mx-auto h-20 w-20 rounded-2xl bg-sage flex items-center justify-center sm:h-24 sm:w-24"
+            className="login-brand-mark mx-auto h-20 w-20 rounded-2xl bg-sage flex items-center justify-center sm:h-24 sm:w-24"
             initial={prefersReducedMotion ? false : { clipPath: "inset(0 100% 0 0)" }}
             animate={{ clipPath: "inset(0 0% 0 0)" }}
             transition={{ duration: 0.42, ease: [0.22, 0.61, 0.36, 1] }}
           >
-            <CareLoopLogo className="h-16 w-16 sm:h-20 sm:w-20" />
+            <CareLoopLogo className="login-brand-logo h-16 w-16 sm:h-20 sm:w-20" />
           </m.div>
           <m.h1
             className="text-3xl font-extrabold text-darkgreen mt-4"
@@ -824,7 +824,9 @@ export default function App() {
   const legacyModalAnimationsRef = useRef(new WeakMap());
   const [emergencyState, setEmergencyState] = useState({ open: false, loading: false, emergency: null, error: "" });
   const [caretakerNotifications, setCaretakerNotifications] = useState([]);
+  const acknowledgedCaretakerNotificationsRef = useRef(new Set());
   const [optionsMenuOpen, setOptionsMenuOpen] = useState(false);
+  const [largeText, setLargeText] = useState(() => document.documentElement.classList.contains("large-text"));
   const emergencyInFlightRef = useRef(false);
 
   authSessionRef.current = authSession;
@@ -1519,6 +1521,24 @@ export default function App() {
   }, [session]);
 
   useEffect(() => {
+    if (session?.role !== "guide" || !session.userId) {
+      acknowledgedCaretakerNotificationsRef.current = new Set();
+      return;
+    }
+
+    const storageKey = `careloop-acknowledged-caretaker-alerts-${session.userId}`;
+    try {
+      const savedIds = JSON.parse(localStorage.getItem(storageKey) || "[]");
+      acknowledgedCaretakerNotificationsRef.current = new Set(
+        Array.isArray(savedIds) ? savedIds.filter((id) => typeof id === "string") : []
+      );
+    } catch (error) {
+      acknowledgedCaretakerNotificationsRef.current = new Set();
+      console.warn("[CareLoop] Could not load acknowledged caretaker alerts:", error?.name || "Error");
+    }
+  }, [session?.role, session?.userId]);
+
+  useEffect(() => {
     if (!session || session.role !== "guide") {
       setCaretakerNotifications([]);
       return undefined;
@@ -1535,7 +1555,9 @@ export default function App() {
         if (!response.ok || !active) return;
         const data = await response.json();
         if (active && Array.isArray(data.notifications)) {
-          setCaretakerNotifications(data.notifications);
+          setCaretakerNotifications(data.notifications.filter(
+            (notification) => !acknowledgedCaretakerNotificationsRef.current.has(notification.id)
+          ));
         }
       } catch {
         // Non-fatal background refresh
@@ -2108,6 +2130,35 @@ export default function App() {
     setOptionsMenuOpen(false);
   }
 
+  function acknowledgeCaretakerAlert(notificationId) {
+    if (!notificationId) return;
+
+    const acknowledgedIds = new Set(acknowledgedCaretakerNotificationsRef.current);
+    acknowledgedIds.add(notificationId);
+    const retainedIds = [...acknowledgedIds].slice(-100);
+    acknowledgedCaretakerNotificationsRef.current = new Set(retainedIds);
+    setCaretakerNotifications((current) => current.filter((note) => note.id !== notificationId));
+
+    if (!session?.userId) return;
+    try {
+      localStorage.setItem(
+        `careloop-acknowledged-caretaker-alerts-${session.userId}`,
+        JSON.stringify(retainedIds)
+      );
+    } catch (error) {
+      console.warn("[CareLoop] Could not persist acknowledged caretaker alert:", error?.name || "Error");
+    }
+  }
+
+  function toggleLargeText() {
+    const toggleTextSize = window.CareLoop?.toggleTextSize;
+    if (typeof toggleTextSize !== "function") {
+      console.error("[CareLoop] Display controls are not ready.");
+      return;
+    }
+    setLargeText(toggleTextSize());
+  }
+
   function positionOptionsMenu(event) {
     const trigger = event.currentTarget;
     const container = trigger.parentElement;
@@ -2177,7 +2228,7 @@ export default function App() {
           <LandingPage onGetStarted={openLogin} uiLanguage={uiLanguage} onLanguageChange={changeUiLanguage} />
         )
       ) : (
-        <div className={`session-toolbar flex flex-wrap items-center justify-between gap-3 bg-white border-b border-secondary/40 px-4 sm:px-6 py-3 ${session.role === "patient" ? "patient-session-toolbar" : "guide-session-toolbar"}`}>
+        <div className={`session-toolbar flex flex-wrap items-center justify-between gap-3 bg-white border-b border-secondary/40 px-4 sm:px-6 py-3 ${session.role === "patient" ? "patient-session-toolbar" : "guide-session-toolbar"} ${optionsMenuOpen ? "options-menu-open" : ""}`}>
           <div className="flex min-w-0 items-center gap-3 sm:gap-5">
             <CareLoopLogo className="h-12 w-12 shrink-0 sm:h-16 sm:w-16 lg:h-20 lg:w-20" />
             <div>
@@ -2215,9 +2266,21 @@ export default function App() {
             </button>
             <AnimatePresence initial={false}>
               {optionsMenuOpen && (
-              <MotionPopover id="sessionOptionsPanel" key="session-options" className="session-options-panel absolute right-0 top-full z-[70] mt-2 flex w-72 max-w-[calc(100vw-1.5rem)] flex-col gap-2 rounded-2xl border border-secondary/60 bg-pure p-3 shadow-xl">
+              <MotionPopover id="sessionOptionsPanel" key="session-options" className="session-options-panel absolute right-0 top-full z-[70] mt-2 flex max-h-[calc(100dvh-6rem)] w-72 max-w-[calc(100vw-1.5rem)] flex-col gap-2 overflow-y-auto overscroll-contain rounded-2xl border border-secondary/60 bg-pure p-3 shadow-xl">
                 <label htmlFor="navLanguageSelect" className="px-1 text-sm font-extrabold text-darkgreen">Language</label>
                 <LanguageSelect id="navLanguageSelect" value={uiLanguage} onChange={changeUiLanguage} className="min-h-12 w-full rounded-xl border border-secondary/60 bg-pure px-3 py-2 font-bold text-darkgreen" />
+                <details className="session-display-details">
+                  <summary className="session-display-summary">
+                    <span className="session-display-label"><span aria-hidden="true">Aa</span><span>Display</span></span>
+                    <svg aria-hidden="true" viewBox="0 0 20 20" fill="none">
+                      <path d="m5 7.5 5 5 5-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  </summary>
+                  <button type="button" onClick={toggleLargeText} className="session-option-button border border-primary text-darkgreen hover:bg-sage">
+                    <span>Text size</span>
+                    <span>{largeText ? "Large" : "Normal"}</span>
+                  </button>
+                </details>
                 {session.role === "guide" ? (
                   <button type="button" onClick={(event) => { closeOptionsMenu(event); setShowAddPatient(true); }} className="session-option-button bg-primary text-pure hover:bg-hovergreen">
                     + Add patient
@@ -2275,16 +2338,25 @@ export default function App() {
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
               {caretakerNotifications.slice(0, 4).map((note) => (
-                <div key={note.id} className="rounded-xl bg-pure border border-emergency/30 p-3 text-xs space-y-1">
-                  <p className="font-extrabold text-darkgreen">
-                    {note.patientName} • {note.emergencyId}
-                  </p>
-                  <p className="text-darkgreen/80">
-                    AI Call Language: {note.languageLabel || note.languageCode} • Location:{" "}
-                    {note.location?.authorized
-                      ? `${note.location.latitude.toFixed(4)}, ${note.location.longitude.toFixed(4)}`
-                      : "Not shared"}
-                  </p>
+                <div key={note.id} className="flex flex-col gap-3 rounded-xl border border-emergency/30 bg-pure p-3 text-xs sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0 space-y-1">
+                    <p className="font-extrabold text-darkgreen">
+                      {note.patientName} • {note.emergencyId}
+                    </p>
+                    <p className="break-words text-darkgreen/80">
+                      AI Call Language: {note.languageLabel || note.languageCode} • Location:{" "}
+                      {note.location?.authorized
+                        ? `${note.location.latitude.toFixed(4)}, ${note.location.longitude.toFixed(4)}`
+                        : "Not shared"}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => acknowledgeCaretakerAlert(note.id)}
+                    className="inline-flex min-h-11 shrink-0 items-center justify-center self-end rounded-xl border border-secondary px-3 py-2 text-sm font-bold text-darkgreen hover:bg-sage sm:self-auto"
+                  >
+                    Acknowledge
+                  </button>
                 </div>
               ))}
             </div>

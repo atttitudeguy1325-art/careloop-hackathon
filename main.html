@@ -200,26 +200,6 @@
             </div>
           </div>
 
-          <!-- Right Action Controls -->
-          <div class="flex items-center gap-2 sm:gap-3">
-            <details class="session-options relative">
-              <summary onclick="toggleWorkspaceDisplayMenu(event)" class="flex min-h-[42px] cursor-pointer items-center gap-2 rounded-xl border border-secondary/60 bg-pure px-3 py-2 text-sm font-bold text-darkgreen">
-                <span aria-hidden="true">Aa</span>
-                <span>Display</span>
-              </summary>
-              <div class="legacy-options-panel absolute right-0 top-full z-30 mt-2 min-w-48 rounded-2xl border border-secondary/50 bg-pure p-2 shadow-soft">
-                <button
-                  onclick="toggleTextSize()"
-                  class="session-option-button"
-                  title="Adjust text size"
-                >
-                  <span>Text size</span>
-                  <span id="textSizeLabel">Normal</span>
-                </button>
-              </div>
-            </details>
-          </div>
-
         </div>
       </header>
 
@@ -1005,56 +985,6 @@
       }, 180);
     }
 
-    function toggleWorkspaceDisplayMenu(event) {
-      event.preventDefault();
-      const details = event.currentTarget.closest("details");
-      if (!details) return;
-
-      window.clearTimeout(displayMenuCloseTimer);
-      if (details.dataset.menuState === "closing") {
-        details.dataset.menuState = "open";
-        return;
-      }
-
-      if (details.open) {
-        details.dataset.menuState = "closing";
-        displayMenuCloseTimer = window.setTimeout(() => {
-          if (details.dataset.menuState !== "closing") return;
-          details.open = false;
-          delete details.dataset.menuState;
-        }, 240);
-        return;
-      }
-
-      details.dataset.menuState = "open";
-      details.open = true;
-      positionWorkspaceDisplayMenu(details, event.currentTarget);
-    }
-
-    function positionWorkspaceDisplayMenu(details, trigger) {
-      const panel = details.querySelector(".legacy-options-panel");
-      if (!panel || !trigger) return;
-      if (window.matchMedia("(max-width: 640px)").matches) {
-        const rect = trigger.getBoundingClientRect();
-        const panelWidth = Math.min(192, window.innerWidth - 32);
-        const left = Math.max(16, Math.min(rect.right - panelWidth, window.innerWidth - panelWidth - 16));
-        panel.style.position = "fixed";
-        panel.style.left = `${left}px`;
-        panel.style.right = "auto";
-        panel.style.top = `${rect.bottom + 8}px`;
-        panel.style.width = `${panelWidth}px`;
-      } else {
-        panel.removeAttribute("style");
-      }
-    }
-
-    window.addEventListener("resize", () => {
-      const details = document.querySelector(".session-options");
-      if (details && details.open && details.dataset.menuState !== "closing") {
-        positionWorkspaceDisplayMenu(details, details.querySelector("summary"));
-      }
-    });
-
     function escapeHtml(value) {
       return String(value ?? "").replace(/[&<>"']/g, (character) => ({
         "&": "&amp;",
@@ -1140,7 +1070,6 @@
     let focusMedIndex = 0;
     let activeWorkspaceTab = "overview";
     const workspaceScrollPositions = new Map();
-    let displayMenuCloseTimer = null;
     let workspaceAlertCloseTimer = null;
     let workspaceTabBeforeFocus = "overview";
     let modalDetectedSalt = "";
@@ -1226,6 +1155,7 @@
       },
       selectPatient: (key) => selectParent(key),
       setLanguage: (language) => setElderLanguage(language),
+      toggleTextSize,
       setPersistenceHandler: (handler) => {
         persistPatientHandler = handler;
       },
@@ -1267,11 +1197,7 @@
 
     // 1. TOP-BAR & SIDEBAR NAVIGATION CONTROLS
     function toggleTextSize() {
-      const isLarge = document.documentElement.classList.toggle("large-text");
-      const label1 = document.getElementById("textSizeLabel");
-      const label2 = document.getElementById("elderTextSizeLabel");
-      if (label1) label1.textContent = isLarge ? "Large" : "Normal";
-      if (label2) label2.textContent = isLarge ? "Large" : "Normal";
+      return document.documentElement.classList.toggle("large-text");
     }
 
     function selectParent(key) {

@@ -20,6 +20,7 @@ test("all supported UI languages translate shared navigation and fall back safel
     assert.ok(translateText("CareLoop — Everyday care, more connected", code));
     assert.ok(translateText("Today, at a glance", code));
     assert.ok(translateText("A calmer way to coordinate everyday care for the people who matter.", code));
+    assert.ok(translateText("Acknowledge", code));
   }
   assert.equal(translateText("An untranslated clinical value", "hi"), "An untranslated clinical value");
   assert.equal(translateText("Overview", "en"), "Overview");

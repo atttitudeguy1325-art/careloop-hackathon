@@ -1520,6 +1520,16 @@ const landingPreviewTranslations = {
   }
 };
 
+const notificationTranslations = {
+  te: { "Acknowledge": "గమనించాను" },
+  hi: { "Acknowledge": "देख लिया" },
+  ta: { "Acknowledge": "கவனித்தேன்" },
+  kn: { "Acknowledge": "ಗಮನಿಸಿದ್ದೇನೆ" },
+  ml: { "Acknowledge": "ശ്രദ്ധിച്ചു" },
+  mr: { "Acknowledge": "नोंद घेतली" },
+  bn: { "Acknowledge": "জেনেছি" }
+};
+
 const validationTranslations = {
   te: {
     "Enter a patient name and a valid age (1–120).": "రోగి పేరు మరియు సరైన వయస్సు (1–120) నమోదు చేయండి.",
@@ -1619,6 +1629,7 @@ export function translateText(text, language) {
   }
   return catalog[text] || additionalTranslations[normalized]?.[text] ||
     landingPreviewTranslations[normalized]?.[text] ||
+    notificationTranslations[normalized]?.[text] ||
     validationTranslations[normalized]?.[text] || translations.en[text] || text;
 }
 
@@ -1637,6 +1648,7 @@ export function observeDocumentTranslations(root, languageProvider) {
           ...translations[code],
           ...additionalTranslations[code],
           ...landingPreviewTranslations[code],
+          ...notificationTranslations[code],
           ...validationTranslations[code]
         })
           .map(([source, translated]) => [translated, source])

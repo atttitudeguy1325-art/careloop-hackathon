@@ -287,8 +287,28 @@ export default function LandingPage({ onGetStarted, uiLanguage, onLanguageChange
           <nav className="landing-desktop-links" aria-label="Main navigation">
             <a href="#how-it-works" onClick={(event) => scrollToSection(event, "how-it-works")}>How it works</a>
             <a href="#features" onClick={(event) => scrollToSection(event, "features")}>Features</a>
-            <LanguageSelect value={uiLanguage} onChange={onLanguageChange} className="landing-language-select" />
             <button type="button" className="landing-nav-login" onClick={onGetStarted}>Log in</button>
+            <button
+              type="button"
+              className="landing-menu-toggle landing-desktop-options-toggle"
+              aria-label={menuOpen ? "Close navigation menu" : "Open navigation menu"}
+              aria-expanded={menuOpen}
+              aria-controls="landing-mobile-menu"
+              onClick={() => setMenuOpen((open) => !open)}
+            >
+              <AnimatePresence mode="wait" initial={false}>
+                <m.span
+                  key={menuOpen ? "close" : "menu"}
+                  className="landing-menu-icon"
+                  initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 2 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -2 }}
+                  transition={{ duration: prefersReducedMotion ? 0.01 : 0.14 }}
+                >
+                  <LandingIcon name={menuOpen ? "close" : "menu"} />
+                </m.span>
+              </AnimatePresence>
+            </button>
             <button type="button" className="landing-button landing-button-primary landing-nav-primary" onClick={onGetStarted}>Get started</button>
           </nav>
           <div className="landing-mobile-actions">
@@ -321,7 +341,7 @@ export default function LandingPage({ onGetStarted, uiLanguage, onLanguageChange
             <m.nav
               id="landing-mobile-menu"
               className="landing-mobile-menu"
-              aria-label="Mobile navigation"
+              aria-label="Navigation and language options"
               initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
               animate={{ opacity: 1, y: 0 }}
               exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
